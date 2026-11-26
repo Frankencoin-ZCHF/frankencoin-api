@@ -19,7 +19,7 @@ test('all five reads use one block and metadata survives repeated cached respons
 	await service.updateFcsInfo();
 	expect(client.readContract).toHaveBeenCalledTimes(5);
 	for (const [args] of client.readContract.mock.calls) expect(args.blockNumber).toBe(block.number);
-	expect(client.getBlock.mock.calls).toEqual([[{ blockTag: 'latest' }], [{ blockNumber: block.number }]]);
+	expect(client.getBlock.mock.calls).toEqual([[{ blockTag: 'latest' }]]);
 	const info = service.getFcsInfo();
 	expect(info.metadata).toMatchObject({
 		blockNumber: '123',
@@ -33,14 +33,12 @@ test('all five reads use one block and metadata survives repeated cached respons
 	expect(service.getFcsInfo()).toBe(info);
 });
 
-test.each(['read failure', 'reorg', 'missing block'])(
+test.each(['read failure', 'missing block'])(
 	'failed refresh retains previous data and original timestamps: %s',
 	async (failure) => {
 		await service.updateFcsInfo();
 		const previous = service.getFcsInfo();
 		if (failure === 'read failure') client.readContract.mockRejectedValue(new Error('unavailable'));
-		if (failure === 'reorg')
-			client.getBlock.mockResolvedValueOnce(block).mockResolvedValueOnce({ ...block, hash: `0x${'cd'.repeat(32)}` });
 		if (failure === 'missing block') client.getBlock.mockResolvedValueOnce({ number: null, hash: null });
 		await expect(service.updateFcsInfo()).rejects.toThrow();
 		expect(service.getFcsInfo()).toBe(previous);

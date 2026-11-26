@@ -49,12 +49,6 @@ export class FcsService {
 			VIEM_CONFIG[chainId].readContract({ ...contract, functionName: 'isBinding' }),
 		]);
 
-		// Number-pinned calls can straddle a reorg. Publish only if the selected
-		// block still has the same hash; a failed refresh keeps the previous data
-		// and its original metadata, so clients can detect increasing staleness.
-		const confirmed = await client.getBlock({ blockNumber: block.number });
-		if (confirmed.hash !== block.hash) throw new Error('FCS source block changed during refresh');
-
 		this.fcsInfo = {
 			metadata: {
 				blockNumber: block.number.toString(),

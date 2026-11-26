@@ -14,7 +14,7 @@ export class FcsController {
 		description:
 			'Returns: ApiFcsInfo, mainnet-only price (ask/bid), totalAssets, totalSupply, and binding status for the Frankencoin Share (FCS) token. ' +
 			'FCS wraps FPS1 1:1, so its ask price tracks FPS1.price() directly; bid reflects the current redemption discount. ' +
-			'All five reads are pinned to metadata.blockNumber; blockHash is checked after reading. blockTimestamp (Unix seconds) is measurement time; fetchedAt (ISO) is refresh completion. Cached responses retain both. readStatus.bid distinguishes a failed bid fallback (0) from a successful zero quote.',
+			'All five reads are pinned to metadata.blockNumber. blockTimestamp (Unix seconds) is measurement time; fetchedAt (ISO) is refresh completion. Cached responses retain both. readStatus.bid distinguishes a failed bid fallback (0) from a successful zero quote.',
 	})
 	@ApiResponse({
 		status: 200,
