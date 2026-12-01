@@ -298,7 +298,7 @@ export class PricesHistoryService implements OnModuleInit {
 					}),
 					18
 				),
-				marketPrice: this.fetchedHistory[stablecoinBridgeCHFAU]?.price?.chf || 0,
+				marketPrice: this.fetchedHistory[normalizeAddress(ADDRESS[mainnet.id].chfauToken)]?.price?.chf || 0,
 				liqPrice: 1,
 			},
 		];
