@@ -1,8 +1,9 @@
 import { ApolloClient, InMemoryCache } from '@apollo/client/core';
 import { http, createPublicClient, PublicClient } from 'viem';
 import { SupportedChainIds, ChainId } from '@frankencoin/zchf';
-import { arbitrum, avalanche, base, gnosis, mainnet, optimism, polygon, sonic } from 'viem/chains';
+import { arbitrum, base, gnosis, mainnet, optimism, polygon } from 'viem/chains';
 
+import { RETIRED_CHAIN_IDS } from 'config/app.config';
 import * as dotenv from 'dotenv';
 dotenv.config();
 
@@ -31,7 +32,7 @@ export const CONFIG: ConfigType = {
 	coingeckoApiKey: process.env.COINGECKO_API_KEY,
 	alchemyRpcKey: process.env.ALCHEMY_RPC_KEY,
 	theGraphKey: process.env.THE_GRAPH_KEY,
-	supportedChainIds: SupportedChainIds,
+	supportedChainIds: SupportedChainIds.filter((id) => !RETIRED_CHAIN_IDS.includes(id)),
 	databaseEnabled: process.env.DISABLE_DATABASE !== 'true',
 };
 
@@ -104,29 +105,9 @@ export const ViemConfigBase = createPublicClient({
 	},
 });
 
-export const ViemConfigAvalanche = createPublicClient({
-	chain: avalanche,
-	transport: http(`https://avax-mainnet.g.alchemy.com/v2/${CONFIG.alchemyRpcKey}`),
-	batch: {
-		multicall: {
-			wait: 200,
-		},
-	},
-});
-
 export const ViemConfigGnosis = createPublicClient({
 	chain: gnosis,
 	transport: http(`https://gnosis-mainnet.g.alchemy.com/v2/${CONFIG.alchemyRpcKey}`),
-	batch: {
-		multicall: {
-			wait: 200,
-		},
-	},
-});
-
-export const ViemConfigSonic = createPublicClient({
-	chain: sonic,
-	transport: http(`https://sonic-mainnet.g.alchemy.com/v2/${CONFIG.alchemyRpcKey}`),
 	batch: {
 		multicall: {
 			wait: 200,
@@ -142,9 +123,7 @@ export const VIEM_CONFIG: Record<number, PublicClient> = {
 	[optimism.id]: ViemConfigOptimism as PublicClient,
 	[arbitrum.id]: ViemConfigArbitrum as PublicClient,
 	[base.id]: ViemConfigBase as PublicClient,
-	[avalanche.id]: ViemConfigAvalanche as PublicClient,
 	[gnosis.id]: ViemConfigGnosis as PublicClient,
-	[sonic.id]: ViemConfigSonic as PublicClient,
 } as const;
 
 // COINGECKO CLIENT
