@@ -1,5 +1,4 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
 import { PositionsService } from 'modules/positions/positions.service';
 import { PricesService } from 'modules/prices/prices.service';
 import {
@@ -11,53 +10,21 @@ import {
 	ApiEcosystemCollateralStatsItem,
 } from './ecosystem.collateral.types';
 import { PositionQuery } from 'modules/positions/positions.types';
-import { Address, formatUnits } from 'viem';
+import { Address, formatUnits, getAddress } from 'viem';
 import { normalizeAddress } from 'utils/format';
 import { FIVEDAYS_MS } from 'utils/const-helper';
 import { ERC20Info, PriceQueryCurrencies } from 'modules/prices/prices.types';
-import { ADDRESS, ERC20ABI, StablecoinBridgeV2ABI } from '@frankencoin/zchf';
-import { VIEM_CONFIG } from 'app.config';
-import { mainnet } from 'viem/chains';
-import { CHFAU_CONFIG } from './ecosystem.chfau.config';
-
-const CHFAU_BRIDGE_ADDRESS = ADDRESS[mainnet.id].stablecoinBridgeCHFAU;
+import { EcosystemStablecoinBridgeService } from './ecosystem.stablecoin-bridge.service';
 
 @Injectable()
 export class EcosystemCollateralService {
 	private readonly logger = new Logger(this.constructor.name);
 
-	private chfauBridgeData: { minted: bigint; limit: bigint; collateralBalance: bigint } = {
-		minted: 0n,
-		limit: 0n,
-		collateralBalance: 0n,
-	};
-
 	constructor(
 		private readonly positionsService: PositionsService,
-		private readonly pricesService: PricesService
-	) {
-		this.updateChfauBridgeData();
-	}
-
-	@Cron(CronExpression.EVERY_5_MINUTES)
-	async updateChfauBridgeData() {
-		try {
-			const client = VIEM_CONFIG[mainnet.id];
-			const [minted, limit, collateralBalance] = await Promise.all([
-				client.readContract({ address: CHFAU_BRIDGE_ADDRESS, abi: StablecoinBridgeV2ABI, functionName: 'minted' }),
-				client.readContract({ address: CHFAU_BRIDGE_ADDRESS, abi: StablecoinBridgeV2ABI, functionName: 'limit' }),
-				client.readContract({
-					address: CHFAU_CONFIG.address,
-					abi: ERC20ABI,
-					functionName: 'balanceOf',
-					args: [CHFAU_BRIDGE_ADDRESS],
-				}),
-			]);
-			this.chfauBridgeData = { minted: minted as bigint, limit: limit as bigint, collateralBalance: collateralBalance as bigint };
-		} catch (e) {
-			this.logger.error(`Failed to update CHFAU bridge data: ${e}`);
-		}
-	}
+		private readonly pricesService: PricesService,
+		private readonly stablecoinBridge: EcosystemStablecoinBridgeService
+	) {}
 
 	getCollateralList(): ApiEcosystemCollateralListArray {
 		const c = this.pricesService.getCollateral();
@@ -214,36 +181,41 @@ export class EcosystemCollateralService {
 			};
 		}
 
-		// Inject CHFAU bridge as a synthetic collateral entry
-		const chfauKey = normalizeAddress(CHFAU_CONFIG.address);
-		const chfauPrice = prices[chfauKey]?.price?.usd as number;
-		if (chfauPrice && this.chfauBridgeData.limit > 0n) {
-			const { minted, limit, collateralBalance } = this.chfauBridgeData;
-			const chfauBalanceNumUsd = parseInt(formatUnits(collateralBalance, CHFAU_CONFIG.decimals)) * chfauPrice;
-			const chfauTvl: PriceQueryCurrencies = {
-				usd: chfauBalanceNumUsd,
-				chf: chfauBalanceNumUsd / zchfPrice,
-			};
+		// Add the stablecoin bridges to the collateral of their source coin, which is valued at 1 CHF
+		for (const b of this.stablecoinBridge.getList().list) {
+			if (BigInt(b.limit) === 0n) continue;
 
-			ecosystemTotalValueLocked.usd = (ecosystemTotalValueLocked.usd ?? 0) + chfauTvl.usd;
-			ecosystemTotalValueLocked.chf = (ecosystemTotalValueLocked.chf ?? 0) + chfauTvl.chf;
+			const key = normalizeAddress(b.token);
+			const balance = parseInt(formatUnits(BigInt(b.balance), b.decimals));
+			const tvl: PriceQueryCurrencies = { usd: balance * zchfPrice, chf: balance };
 
-			map[chfauKey] = {
-				chainId: CHFAU_CONFIG.chainId,
-				address: CHFAU_CONFIG.address,
-				name: CHFAU_CONFIG.name,
-				symbol: CHFAU_CONFIG.symbol,
-				decimals: CHFAU_CONFIG.decimals,
-				positions: { total: 1, open: 1, requested: 0, closed: 0, denied: 0, originals: 1, clones: 0 },
-				totalMinted: parseInt(formatUnits(minted, 18)),
-				totalLimit: parseInt(formatUnits(limit, 18)),
-				totalBalanceRaw: collateralBalance.toString(),
-				totalValueLocked: chfauTvl,
-				price: {
-					usd: chfauPrice,
-					chf: Math.round((chfauPrice / zchfPrice) * 100) / 100,
-				},
-			};
+			ecosystemTotalValueLocked.usd = (ecosystemTotalValueLocked.usd ?? 0) + tvl.usd;
+			ecosystemTotalValueLocked.chf = (ecosystemTotalValueLocked.chf ?? 0) + tvl.chf;
+
+			// the entry exists already if the coin also backs positions or has another bridge
+			const item = (map[key] ??= {
+				chainId: b.chainId,
+				address: getAddress(b.token),
+				name: b.name,
+				symbol: b.symbol,
+				decimals: b.decimals,
+				positions: { total: 0, open: 0, requested: 0, closed: 0, denied: 0, originals: 0, clones: 0 },
+				totalMinted: 0,
+				totalLimit: 0,
+				totalBalanceRaw: '0',
+				totalValueLocked: { usd: 0, chf: 0 },
+				price: { usd: zchfPrice, chf: 1 },
+			});
+
+			// a bridge counts as one open original position
+			item.positions.total += 1;
+			item.positions.open += 1;
+			item.positions.originals += 1;
+			item.totalMinted += parseInt(formatUnits(BigInt(b.minted), 18));
+			item.totalLimit += parseInt(formatUnits(BigInt(b.limit), 18));
+			item.totalBalanceRaw = (BigInt(item.totalBalanceRaw) + BigInt(b.balance)).toString();
+			item.totalValueLocked.usd += tvl.usd;
+			item.totalValueLocked.chf += tvl.chf;
 		}
 
 		const allAddresses = Object.keys(map) as Address[];

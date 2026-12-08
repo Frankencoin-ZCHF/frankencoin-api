@@ -1,3 +1,4 @@
+import { ChainId } from '@frankencoin/zchf';
 import { Address, Hash } from 'viem';
 
 export const STABLECOIN_BRIDGE_EVENT_KINDS = ['Mint', 'Burn', 'Credit', 'Payout'] as const;
@@ -8,7 +9,7 @@ export type StablecoinBridgeEventKind = (typeof STABLECOIN_BRIDGE_EVENT_KINDS)[n
 // --------------------------------------------------------------------------
 // Ponder return types
 export type StablecoinBridgeStatusQuery = {
-	chainId: number;
+	chainId: ChainId;
 	bridge: Address;
 	token: Address;
 	version: number;
@@ -40,6 +41,16 @@ export type StablecoinBridgeHistoryQuery = {
 
 // --------------------------------------------------------------------------
 // Service
+export type StablecoinBridge = StablecoinBridgeStatusQuery & {
+	// source stablecoin
+	name: string;
+	symbol: string;
+	decimals: number;
+	balance: string; // held by the bridge, in token decimals
+	// bridge
+	limit: string;
+};
+
 export type StablecoinBridgeEventFilter = {
 	chainId?: number;
 	bridge?: Address;
@@ -55,7 +66,7 @@ export type StablecoinBridgeEventFilter = {
 // Api
 export type ApiStablecoinBridgeListing = {
 	num: number;
-	list: StablecoinBridgeStatusQuery[];
+	list: StablecoinBridge[];
 };
 
 export type ApiStablecoinBridgeEvents = {

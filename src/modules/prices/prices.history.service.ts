@@ -10,9 +10,7 @@ import { AmplifierService } from 'modules/amplifier/amplifier.service';
 import { EcosystemFrankencoinService } from 'modules/ecosystem/ecosystem.frankencoin.service';
 import { formatFloat, normalizeAddress, timestampStartOfDay } from 'utils/format';
 import { EcosystemFpsService } from 'modules/ecosystem/ecosystem.fps.service';
-import { VIEM_CONFIG } from 'app.config';
-import { mainnet } from 'viem/chains';
-import { ADDRESS, StablecoinBridgeV2ABI } from '@frankencoin/zchf';
+import { EcosystemStablecoinBridgeService } from 'modules/ecosystem/ecosystem.stablecoin-bridge.service';
 
 @Injectable()
 export class PricesHistoryService implements OnModuleInit {
@@ -30,7 +28,8 @@ export class PricesHistoryService implements OnModuleInit {
 		private readonly positions: PositionsService,
 		private readonly amplifier: AmplifierService,
 		private readonly frankencoin: EcosystemFrankencoinService,
-		private readonly equity: EcosystemFpsService
+		private readonly equity: EcosystemFpsService,
+		private readonly stablecoinBridge: EcosystemStablecoinBridgeService
 	) {
 		this.readBackupHistoryQuery();
 		this.readBackupHistoryRatio();
@@ -274,6 +273,12 @@ export class PricesHistoryService implements OnModuleInit {
 	async updateHistoryRatio({ timestamp }: { timestamp: number }) {
 		this.logger.debug('Updating History Ratio');
 
+		// without the bridges the ratio would be too low, so skip rather than store it
+		if (!this.stablecoinBridge.isLoaded()) {
+			this.logger.warn('Stablecoin bridges not loaded yet, skipping ratio history');
+			return;
+		}
+
 		const supply = this.frankencoin.getEcosystemFrankencoinInfo().token.supply;
 		const reserve = this.equity.getEcosystemFpsInfo().reserve.balance;
 		const positions = Object.values(this.positions.getPositionsOpen().map);
@@ -287,21 +292,12 @@ export class PricesHistoryService implements OnModuleInit {
 			};
 		});
 
-		const stablecoinBridgeCHFAU = normalizeAddress(ADDRESS[mainnet.id].stablecoinBridgeCHFAU);
-		const stablecoinBridges = [
-			{
-				minted: formatFloat(
-					await VIEM_CONFIG[mainnet.id].readContract({
-						address: stablecoinBridgeCHFAU,
-						abi: StablecoinBridgeV2ABI,
-						functionName: 'minted',
-					}),
-					18
-				),
-				marketPrice: this.fetchedHistory[normalizeAddress(ADDRESS[mainnet.id].chfauToken)]?.price?.chf || 0,
-				liqPrice: 1,
-			},
-		];
+		// Stablecoin bridges: the ZCHF they minted is backed 1:1 by their source coin
+		const stablecoinBridges = this.stablecoinBridge.getList().list.map((b) => ({
+			minted: formatFloat(BigInt(b.minted), 18),
+			marketPrice: 1,
+			liqPrice: 1,
+		}));
 
 		// Amplifiers: the ZCHF they minted is backed by the redemption value of their Uniswap positions.
 		// `supply` above is the cross-chain total (sum over all chains in getEcosystemFrankencoinInfo), so the Optimism

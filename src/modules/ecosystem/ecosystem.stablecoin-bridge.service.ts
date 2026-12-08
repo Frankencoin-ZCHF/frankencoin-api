@@ -1,9 +1,11 @@
 import { gql } from '@apollo/client/core';
+import { ERC20ABI, StablecoinBridgeV1ABI } from '@frankencoin/zchf';
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
-import { PONDER_CLIENT } from 'app.config';
+import { PONDER_CLIENT, VIEM_CONFIG } from 'app.config';
 import {
 	ApiStablecoinBridgeEvents,
 	ApiStablecoinBridgeListing,
+	StablecoinBridge,
 	StablecoinBridgeEventFilter,
 	StablecoinBridgeHistoryQuery,
 	StablecoinBridgeStatusQuery,
@@ -18,13 +20,19 @@ function omitTypename<T>(item: T): T {
 @Injectable()
 export class EcosystemStablecoinBridgeService {
 	private readonly logger = new Logger(this.constructor.name);
-	private fetchedBridges: StablecoinBridgeStatusQuery[] = [];
+	private fetchedBridges: StablecoinBridge[] | undefined;
 
 	getList(): ApiStablecoinBridgeListing {
+		const list = this.fetchedBridges ?? [];
 		return {
-			num: this.fetchedBridges.length,
-			list: this.fetchedBridges,
+			num: list.length,
+			list,
 		};
+	}
+
+	// false until the first successful update, an empty list means nothing before that
+	isLoaded(): boolean {
+		return this.fetchedBridges !== undefined;
 	}
 
 	async updateStablecoinBridges() {
@@ -68,14 +76,34 @@ export class EcosystemStablecoinBridgeService {
 			return;
 		}
 
-		this.fetchedBridges = response.data.stablecoinBridgeStatuss.items.map((b) => ({
-			...omitTypename(b),
-			updated: Number(b.updated),
-			mintCounter: Number(b.mintCounter),
-			burnCounter: Number(b.burnCounter),
-			creditCounter: Number(b.creditCounter),
-			payoutCounter: Number(b.payoutCounter),
-		}));
+		try {
+			this.fetchedBridges = await Promise.all(
+				response.data.stablecoinBridgeStatuss.items.map(async (b) => ({
+					...omitTypename(b),
+					updated: Number(b.updated),
+					mintCounter: Number(b.mintCounter),
+					burnCounter: Number(b.burnCounter),
+					creditCounter: Number(b.creditCounter),
+					payoutCounter: Number(b.payoutCounter),
+					...(await this.readOnChain(b)),
+				}))
+			);
+		} catch (error) {
+			this.logger.warn(`Failed to read stablecoin bridges on chain: ${error?.message ?? error}`);
+		}
+	}
+
+	private async readOnChain({ chainId, bridge, token }: StablecoinBridgeStatusQuery) {
+		const client = VIEM_CONFIG[chainId];
+		const [name, symbol, decimals, balance, limit] = await Promise.all([
+			client.readContract({ address: token, abi: ERC20ABI, functionName: 'name' }),
+			client.readContract({ address: token, abi: ERC20ABI, functionName: 'symbol' }),
+			client.readContract({ address: token, abi: ERC20ABI, functionName: 'decimals' }),
+			client.readContract({ address: token, abi: ERC20ABI, functionName: 'balanceOf', args: [bridge] }),
+			// `limit()` exists in V1 and V2
+			client.readContract({ address: bridge, abi: StablecoinBridgeV1ABI, functionName: 'limit' }),
+		]);
+		return { name, symbol, decimals: Number(decimals), balance: balance.toString(), limit: limit.toString() };
 	}
 
 	async getEvents(filter: StablecoinBridgeEventFilter): Promise<ApiStablecoinBridgeEvents> {
