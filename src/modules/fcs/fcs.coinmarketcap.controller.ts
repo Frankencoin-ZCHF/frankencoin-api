@@ -20,8 +20,8 @@ export class FcsCoinmarketcapController {
 			example: 246.42729859445951,
 		},
 	})
-	getTotalSupply(): number {
-		return this.fcs.getFcsInfo().token.totalSupply;
+	async getTotalSupply(): Promise<number> {
+		return (await this.fcs.getFcsInfo()).token.totalSupply;
 	}
 
 	@Get('circulatingsupply')
@@ -38,7 +38,7 @@ export class FcsCoinmarketcapController {
 			example: 246.42729859445951,
 		},
 	})
-	getCirculatingSupply(): number {
-		return this.fcs.getFcsInfo().token.totalSupply;
+	async getCirculatingSupply(): Promise<number> {
+		return (await this.fcs.getFcsInfo()).token.totalSupply;
 	}
 }
