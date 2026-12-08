@@ -29,7 +29,6 @@ export class FcsController {
 					blockHash: '0x' + 'ab'.repeat(32),
 					blockTimestamp: 1794441600,
 					fetchedAt: '2026-11-12T00:00:05.000Z',
-					sameBlock: true,
 					readStatus: { bid: 'available' },
 				},
 				token: { ask: 1234.49, bid: 1200.0, totalAssets: 500000, totalSupply: 405, isBinding: false },

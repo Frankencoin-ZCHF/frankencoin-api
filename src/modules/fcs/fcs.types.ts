@@ -10,7 +10,6 @@ export type ApiFcsInfo = {
 		blockHash: string;
 		blockTimestamp: number;
 		fetchedAt: string;
-		sameBlock: true;
 		readStatus: { bid: 'available' | 'fallback' };
 	};
 	erc20: {

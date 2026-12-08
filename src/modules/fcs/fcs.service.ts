@@ -55,7 +55,6 @@ export class FcsService {
 				blockHash: block.hash,
 				blockTimestamp: Number(block.timestamp),
 				fetchedAt: new Date().toISOString(),
-				sameBlock: true,
 				readStatus: { bid: bidStatus },
 			},
 			erc20: {
