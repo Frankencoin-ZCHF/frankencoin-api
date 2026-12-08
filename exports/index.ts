@@ -5,6 +5,7 @@ export * from '../src/modules/ecosystem/ecosystem.minter.types';
 export * from '../src/modules/ecosystem/ecosystem.frankencoin.types';
 export * from '../src/modules/ecosystem/ecosystem.collateral.types';
 export * from '../src/modules/ecosystem/ecosystem.fps.types';
+export * from '../src/modules/ecosystem/ecosystem.stablecoin-bridge.types';
 export * from '../src/modules/savings/savings.leadrate.types';
 export * from '../src/modules/savings/savings.core.types';
 export * from '../src/modules/savings/savings.referrer.types';
