@@ -61,7 +61,7 @@ export class ApiService {
 		private readonly indexerHealth: IndexerHealthService,
 		private readonly stablecoinBridge: EcosystemStablecoinBridgeService
 	) {
-		setTimeout(() => this.updateBlockheight(), 100);
+		setTimeout(() => this.updateBlockheight().catch((e) => this.logger.error(`Initial update failed: ${e?.message ?? e}`)), 100);
 	}
 
 	private guard(key: string, intervalMs: number): boolean {

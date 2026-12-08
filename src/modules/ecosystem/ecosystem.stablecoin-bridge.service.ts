@@ -55,7 +55,13 @@ export class EcosystemStablecoinBridgeService {
 					}
 				}
 			`,
+		}).catch((error) => {
+			// keep serving the previously fetched bridges while the indexer is unavailable
+			this.logger.warn(`Failed to fetch stablecoin bridges: ${error?.message ?? error}`);
+			return null;
 		});
+
+		if (!response) return;
 
 		if (!response.data?.stablecoinBridgeStatuss) {
 			this.logger.warn('No stablecoin bridges found.');
