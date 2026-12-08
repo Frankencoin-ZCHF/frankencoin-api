@@ -82,7 +82,6 @@ export class ApiService {
 		if (this.guard('keyValues', 5 * MIN)) promises.push(this.frankencoin.updateEcosystemKeyValues());
 		if (this.guard('erc20Status', 5 * MIN)) promises.push(this.frankencoin.updateEcosystemERC20Status());
 		if (this.guard('fps', 5 * MIN)) promises.push(this.fps.updateFpsInfo());
-		if (this.guard('fcsInfo', 5 * MIN)) promises.push(this.fcs.updateFcsInfo());
 		if (this.guard('fcsDiscount', 5 * MIN)) promises.push(this.fcs.updateFcsDiscount());
 		if (this.guard('fcsFees', 5 * MIN)) promises.push(this.fcs.updateFcsFees());
 		if (this.guard('leaRates', 5 * MIN)) promises.push(this.leadrate.updateLeadrateRates());

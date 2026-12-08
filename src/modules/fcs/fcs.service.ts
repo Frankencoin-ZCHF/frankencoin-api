@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ADDRESS, FCSABI } from '@frankencoin/zchf';
 import { mainnet } from 'viem/chains';
 import { formatFloat } from 'utils/format';
+import { TtlCache } from 'utils/ttl-cache';
 import { formatUnits } from 'viem';
 import { gql } from '@apollo/client/core';
 import { PONDER_CLIENT, VIEM_CONFIG } from 'app.config';
@@ -10,12 +11,12 @@ import { ApiFcsDiscount, ApiFcsFees, ApiFcsInfo, FcsFeeDaily } from './fcs.types
 @Injectable()
 export class FcsService {
 	private readonly logger = new Logger(this.constructor.name);
-	private fcsInfo: ApiFcsInfo;
+	private readonly infoCache = new TtlCache<ApiFcsInfo>(60 * 1000, { staleOnError: true });
 	private fcsDiscount: ApiFcsDiscount;
 	private fcsFees: ApiFcsFees = { num: 0, total: 0, days: [] };
 
-	getFcsInfo(): ApiFcsInfo {
-		return this.fcsInfo;
+	getFcsInfo(): Promise<ApiFcsInfo> {
+		return this.infoCache.getOrCompute('info', () => this.fetchFcsInfo());
 	}
 
 	getFcsDiscount(): ApiFcsDiscount {
@@ -26,8 +27,8 @@ export class FcsService {
 		return this.fcsFees;
 	}
 
-	async updateFcsInfo() {
-		this.logger.debug('Updating FcsInfo');
+	private async fetchFcsInfo(): Promise<ApiFcsInfo> {
+		this.logger.debug('Fetching FcsInfo');
 
 		const chainId = mainnet.id;
 		const addr = ADDRESS[chainId].fcs;
@@ -49,7 +50,7 @@ export class FcsService {
 			VIEM_CONFIG[chainId].readContract({ ...contract, functionName: 'isBinding' }),
 		]);
 
-		this.fcsInfo = {
+		return {
 			metadata: {
 				blockNumber: block.number.toString(),
 				blockHash: block.hash,
