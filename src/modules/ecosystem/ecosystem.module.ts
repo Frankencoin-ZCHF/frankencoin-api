@@ -11,6 +11,8 @@ import { EcosystemFrankencoinController } from './ecosystem.frankencoin.controll
 import { EcosystemFrankencoinService } from './ecosystem.frankencoin.service';
 import { EcosystemMinterController } from './ecosystem.minter.controller';
 import { EcosystemMinterService } from './ecosystem.minter.service';
+import { EcosystemStablecoinBridgeController } from './ecosystem.stablecoin-bridge.controller';
+import { EcosystemStablecoinBridgeService } from './ecosystem.stablecoin-bridge.service';
 
 @Module({
 	imports: [DatabaseModule, PositionsModule, forwardRef(() => PricesModule)],
@@ -20,8 +22,21 @@ import { EcosystemMinterService } from './ecosystem.minter.service';
 		EcosystemFpsController,
 		EcosystemFrankencoinController,
 		EcosystemCoinmarketcapController,
+		EcosystemStablecoinBridgeController,
 	],
-	providers: [EcosystemMinterService, EcosystemCollateralService, EcosystemFpsService, EcosystemFrankencoinService],
-	exports: [EcosystemMinterService, EcosystemCollateralService, EcosystemFpsService, EcosystemFrankencoinService],
+	providers: [
+		EcosystemMinterService,
+		EcosystemCollateralService,
+		EcosystemFpsService,
+		EcosystemFrankencoinService,
+		EcosystemStablecoinBridgeService,
+	],
+	exports: [
+		EcosystemMinterService,
+		EcosystemCollateralService,
+		EcosystemFpsService,
+		EcosystemFrankencoinService,
+		EcosystemStablecoinBridgeService,
+	],
 })
 export class EcosystemModule {}

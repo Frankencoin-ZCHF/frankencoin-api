@@ -278,7 +278,13 @@ export class EcosystemFrankencoinService {
 						}
 					}
 				`,
+				}).catch((error) => {
+					// keep the current supply data while the indexer is unavailable
+					this.logger.warn(`Failed to fetch total supply (chain: ${chain.name}): ${error?.message ?? error}`);
+					return null;
 				});
+
+				if (!response) return;
 
 				if (!response.data || !response.data.eRC20TotalSupplys.items) {
 					this.logger.warn(`No eRC20TotalSupplys data (chain: ${chain.name}) found.`);

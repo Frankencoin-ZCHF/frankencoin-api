@@ -7,6 +7,7 @@ import { ChallengesService } from 'modules/challenges/challenges.service';
 import { EcosystemFpsService } from 'modules/ecosystem/ecosystem.fps.service';
 import { EcosystemFrankencoinService } from 'modules/ecosystem/ecosystem.frankencoin.service';
 import { EcosystemMinterService } from 'modules/ecosystem/ecosystem.minter.service';
+import { EcosystemStablecoinBridgeService } from 'modules/ecosystem/ecosystem.stablecoin-bridge.service';
 import { FcsService } from 'modules/fcs/fcs.service';
 import { PositionsService } from 'modules/positions/positions.service';
 import { PricesService } from 'modules/prices/prices.service';
@@ -57,9 +58,10 @@ export class ApiService {
 		private readonly transferRef: TransferReferenceService,
 		private readonly bridge: BridgeService,
 		private readonly amplifier: AmplifierService,
-		private readonly indexerHealth: IndexerHealthService
+		private readonly indexerHealth: IndexerHealthService,
+		private readonly stablecoinBridge: EcosystemStablecoinBridgeService
 	) {
-		setTimeout(() => this.updateBlockheight(), 100);
+		setTimeout(() => this.updateBlockheight().catch((e) => this.logger.error(`Initial update failed: ${e?.message ?? e}`)), 100);
 	}
 
 	private guard(key: string, intervalMs: number): boolean {
@@ -97,6 +99,7 @@ export class ApiService {
 		if (this.guard('bridgeProposals', 5 * MIN)) promises.push(this.bridge.updateProposals());
 		if (this.guard('bridgeChains', 5 * MIN)) promises.push(this.bridge.updateChains());
 		if (this.guard('amplifiers', MIN)) promises.push(this.amplifier.updateAmplifiers());
+		if (this.guard('stablecoinBridges', 5 * MIN)) promises.push(this.stablecoinBridge.updateStablecoinBridges());
 		promises.push(this.telegram.updateTelegram());
 
 		return Promise.all(promises);
