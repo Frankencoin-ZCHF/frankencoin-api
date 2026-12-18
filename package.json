@@ -39,6 +39,7 @@
 		"db:restore": "bash prisma/backup/db-restore.sh",
 		"infra:up": "docker stack deploy -c stack.testing.yml frankencoin-api",
 		"infra:down": "docker stack remove frankencoin-api",
+		"api:examples": "node scripts/generate-api-examples.mjs",
 		"indexer:types": "node scripts/generate-indexer-types.mjs"
 	},
 	"dependencies": {

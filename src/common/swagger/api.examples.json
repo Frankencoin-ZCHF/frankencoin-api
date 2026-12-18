@@ -1,0 +1,1778 @@
+{
+	"/amplifier": [
+		{
+			"chainId": 1,
+			"address": "0xa1304e5aaf83cdb7c2b367f50b99bb0647ed8c58",
+			"pool": "0x8e4318e2cb1ae291254b187001a59a1f8ac78cef",
+			"zchf": "0xb58e61c3098d85632df34eecfb899a1ed80921cb",
+			"usd": "0xdac17f958d2ee523a2206206994597c13d831ec7",
+			"usdSymbol": "USDT",
+			"usdDecimals": 6,
+			"zchfIsToken0": true,
+			"expiration": 1806537599,
+			"limit": "2500000000000000000000000",
+			"totalBorrowed": "223791990376394905859157",
+			"positionCount": 11,
+			"zchfAmount": 112775.81262213418,
+			"usdAmount": 353568.78283195023,
+			"usdPerZchf": 1.1529106507927551,
+			"poolValueZchf": 419450.7336915441,
+			"avgCollRatio": 1.8742884094559036,
+			"asOf": 1797592676
+		},
+		{
+			"chainId": 10,
+			"address": "0x15ce921192ad967eb65ea1cc508dfa21120f0d8f",
+			"pool": "0xc8a2e29d58b91c37a9d8dc6ab2535eb0b42c8f4b",
+			"zchf": "0xd4dd9e2f021bb459d5a5f6c24c12fe09c5d45553",
+			"usd": "0x0b2c639c533813f4aa9d7837caf62653d097ff85",
+			"usdSymbol": "USDC",
+			"usdDecimals": 6,
+			"zchfIsToken0": false,
+			"expiration": 1806537599,
+			"limit": "1000000000000000000000000",
+			"totalBorrowed": "298941766470992871907039",
+			"positionCount": 10,
+			"zchfAmount": 319321.85370507365,
+			"usdAmount": 341363.1979717679,
+			"usdPerZchf": 1.151563911313799,
+			"poolValueZchf": 615756.2891870893,
+			"avgCollRatio": 2.0597867486236248,
+			"asOf": 1797592676
+		}
+	],
+	"/amplifier/positions": [
+		{
+			"chainId": 10,
+			"position": "0x7a2b9debf0ede414cba2e2fed1367394e6fba1dd",
+			"amplifier": "0x15ce921192ad967eb65ea1cc508dfa21120f0d8f",
+			"owner": "0x963ec454423cd543db08bc38fc7b3036b425b301",
+			"tickLow": 274830,
+			"tickHigh": 275130,
+			"liquidity": "21228312275767361557",
+			"borrowed": "143333055788577584144002",
+			"created": 1797497973,
+			"zchfAmount": 81671.61392282037,
+			"usdAmount": 246103.6659204623
+		},
+		{
+			"chainId": 1,
+			"position": "0xf8dc3205d4b23dac4aedff3847a037666960088f",
+			"amplifier": "0xa1304e5aaf83cdb7c2b367f50b99bb0647ed8c58",
+			"owner": "0x963ec454423cd543db08bc38fc7b3036b425b301",
+			"tickLow": -275073,
+			"tickHigh": -274838,
+			"liquidity": "38468994038120314029",
+			"borrowed": "223791990376394905859157",
+			"created": 1797487919,
+			"zchfAmount": 112775.81262213418,
+			"usdAmount": 353568.78283195023
+		}
+	],
+	"/amplifier/activity": {
+		"items": [
+			{
+				"chainId": 10,
+				"txHash": "0xd407494b8d1511e094b4c67a601e933cebb99d8a56acd6929088926e01a15823",
+				"count": 59,
+				"amplifier": "0x15ce921192ad967eb65ea1cc508dfa21120f0d8f",
+				"position": "0x7a2b9debf0ede414cba2e2fed1367394e6fba1dd",
+				"kind": "Mint",
+				"liquidity": "21228312275767361557",
+				"token0": "175317218862",
+				"token1": "143333055788577584144002",
+				"zchf": "143333055788577584144002",
+				"totalBorrowed": "298941766470992871907039",
+				"sender": "0x963ec454423cd543db08bc38fc7b3036b425b301",
+				"created": 1797498003,
+				"blockheight": 160949613
+			},
+			{
+				"chainId": 10,
+				"txHash": "0x944d70c3cf5b7685c2439fbaf73337ed2e5d9cc6335f15e0971da79451c1b35c",
+				"count": 6,
+				"amplifier": "0x15ce921192ad967eb65ea1cc508dfa21120f0d8f",
+				"position": "0xb1e12ddf488ff81fb5ebc12bb2a0dd72851c68d6",
+				"kind": "Burn",
+				"liquidity": "61115167057194938159",
+				"token0": "232095440",
+				"token1": "843023062553670815692958",
+				"zchf": "416998394044458743889119",
+				"totalBorrowed": "155608710682415287763037",
+				"sender": "0x963ec454423cd543db08bc38fc7b3036b425b301",
+				"created": 1797497949,
+				"blockheight": 160949586
+			}
+		],
+		"next": null
+	},
+	"/bridge/proposals": [
+		{
+			"chainId": 1,
+			"hash": "0x64fe5ba2365b26637d9e9ca1ade9c11195d5cf6382fa2a1cddf632368c5d4df4",
+			"proposer": "0x3b5f2ab37bd0679645289726146a5f653bfdcb52",
+			"type": "RemoveChain",
+			"deadline": 1796511443,
+			"status": "Enacted",
+			"details": "{\"chain\":\"1673871237479749969\"}",
+			"created": 1795906643,
+			"txHash": "0xf21f996b54d97bc81a68882a0be1be3a352c30aa570570875c9152758c14a771",
+			"deniedAt": null,
+			"deniedTxHash": null,
+			"enactedAt": 1796649611,
+			"enactedTxHash": "0x19863a8e71fd6263da03cb3a29d11d54d72011ce15c20f1cd4589022113ada1a"
+		},
+		{
+			"chainId": 1,
+			"hash": "0x13f5fc8cfaec5d8a94147880b34fafb41989c14e60e5f26df74aae19c0e9fe9b",
+			"proposer": "0x3b5f2ab37bd0679645289726146a5f653bfdcb52",
+			"type": "RemoveChain",
+			"deadline": 1796511407,
+			"status": "Enacted",
+			"details": "{\"chain\":\"6433500567565415381\"}",
+			"created": 1795906607,
+			"txHash": "0x47b8673fbc65e51d9e5af5e62409b62041bd29e962c33833ac086eafafbcf939",
+			"deniedAt": null,
+			"deniedTxHash": null,
+			"enactedAt": 1796649587,
+			"enactedTxHash": "0xb7d85fa6fd85a00d21b6e25477641e46ca795580edd926b830ca545407b9b4ed"
+		}
+	],
+	"/bridge/chains": [
+		{
+			"chainId": 1,
+			"remoteChainSelector": "15971525489660198786",
+			"active": true,
+			"remoteTokenAddress": null,
+			"outboundEnabled": false,
+			"outboundCapacity": "0",
+			"outboundRate": "0",
+			"inboundEnabled": true,
+			"inboundCapacity": "550000000000000000000000",
+			"inboundRate": "2777777777777777777",
+			"rateLimitUpdatedAt": 1782385367,
+			"rateLimitTxHash": "0x1d6f023b8da14e796f3d1db3908407cd9961e1841e2fbcec33fa4b8fc239c22f"
+		},
+		{
+			"chainId": 1,
+			"remoteChainSelector": "1673871237479749969",
+			"active": false,
+			"remoteTokenAddress": null,
+			"outboundEnabled": false,
+			"outboundCapacity": "0",
+			"outboundRate": "0",
+			"inboundEnabled": true,
+			"inboundCapacity": "100000000000000000000",
+			"inboundRate": "1388888888888888",
+			"rateLimitUpdatedAt": 1795906679,
+			"rateLimitTxHash": "0xea35ad981d47cbd3cbdc6053639ddbcd77e6cedd4594ba6889f63129e9a2b654"
+		}
+	],
+	"/positions": [
+		{
+			"chainId": 1,
+			"position": "0x30a09fac44f236164daf97c1f99b487d275f852b",
+			"version": 2,
+			"owner": "0x963ec454423cd543db08bc38fc7b3036b425b301",
+			"original": "0x30a09fac44f236164daf97c1f99b487d275f852b",
+			"parent": "0x30a09fac44f236164daf97c1f99b487d275f852b",
+			"collateral": "0xc845b2894dbddd03858fd2d643b4ef725fe0849d",
+			"collateralName": "NVIDIA xStock",
+			"collateralSymbol": "NVDAx",
+			"collateralDecimals": 18,
+			"created": 1797485843,
+			"isOriginal": true,
+			"isClone": false,
+			"minimumCollateral": "40000000000000000000",
+			"annualInterestPPM": 15000,
+			"riskPremiumPPM": 5000,
+			"reserveContribution": 250000,
+			"start": 1797917843,
+			"expiration": 1860125843,
+			"challengePeriod": 86400,
+			"price": "150000000000000000000",
+			"collateralBalance": "99999999999999999999",
+			"minted": "0",
+			"limitForPosition": "14999999999999999999850",
+			"availableForPosition": "0",
+			"limitForClones": "1000000000000000000000000",
+			"availableForClones": "0",
+			"availableForMinting": "0",
+			"cooldown": 1797917843,
+			"closed": true,
+			"denied": true,
+			"denyDate": 1797486227,
+			"updated": 1797486227
+		},
+		{
+			"chainId": 1,
+			"position": "0x89ed6a7c5e43c89ca9eed90b59fb71b211668877",
+			"version": 2,
+			"owner": "0x6c5041ab67f49e1d94fa7436f05a8f761f539322",
+			"original": "0x89ed6a7c5e43c89ca9eed90b59fb71b211668877",
+			"parent": "0x89ed6a7c5e43c89ca9eed90b59fb71b211668877",
+			"collateral": "0x6538afa226e2c2840e32b009fa02468ab3921ac6",
+			"collateralName": "Fake",
+			"collateralSymbol": "FAKE",
+			"collateralDecimals": 18,
+			"created": 1797202067,
+			"isOriginal": true,
+			"isClone": false,
+			"minimumCollateral": "1",
+			"annualInterestPPM": 10000,
+			"riskPremiumPPM": 0,
+			"reserveContribution": 20000,
+			"start": 1797461267,
+			"expiration": 1828997267,
+			"challengePeriod": 86400,
+			"price": "49261903184967431058412088000000000000000000",
+			"collateralBalance": "1",
+			"minted": "0",
+			"limitForPosition": "49261903184967431058412088",
+			"availableForPosition": "0",
+			"limitForClones": "98523806369934862116824176",
+			"availableForClones": "0",
+			"availableForMinting": "0",
+			"cooldown": 1797461267,
+			"closed": true,
+			"denied": true,
+			"denyDate": 1797222683,
+			"updated": 1797222683
+		}
+	],
+	"/positions/mintingupdates": {
+		"items": [
+			{
+				"chainId": 1,
+				"position": "0x07439d1d8a0542b096c33924840cb7e8f7bc3c98",
+				"count": 4,
+				"version": 2,
+				"txHash": "0x05d16fb656fe0996c8126275a6095b6b794e32e29a4a76b69c5ad3b332b64643",
+				"created": 1797578375,
+				"owner": "0x8e8745acd6fbe3e70afc96042c7f3ec84b1f0e9f",
+				"isClone": true,
+				"collateral": "0x23346b04a7f55b8760e5860aa5a77383d63491cd",
+				"collateralName": "Staked yBOLD",
+				"collateralSymbol": "ysyBOLD",
+				"collateralDecimals": 18,
+				"size": "30000000000000000000000",
+				"price": "750000000000000000",
+				"minted": "16376744013737259767488",
+				"sizeAdjusted": "-9036659263662232973318",
+				"priceAdjusted": "0",
+				"mintedAdjusted": "-12900750434009414962500",
+				"annualInterestPPM": 17500,
+				"basePremiumPPM": 10000,
+				"riskPremiumPPM": 7500,
+				"reserveContribution": 200000,
+				"feeTimeframe": 8491968,
+				"feePPM": 4712,
+				"feePaid": "0"
+			},
+			{
+				"chainId": 1,
+				"position": "0xfc538fd2cffa6acd0923172dbd79b3b7512c29bd",
+				"count": 3,
+				"version": 2,
+				"txHash": "0x707cfa3319c936310180b2b35954016bc5d2e54b57b9c3e0e9ff8fa5ba643f0d",
+				"created": 1797486743,
+				"owner": "0x963ec454423cd543db08bc38fc7b3036b425b301",
+				"isClone": false,
+				"collateral": "0x68fa48b1c2fe52b3d776e1953e0e782b5044ce28",
+				"collateralName": "SpaceX xStock",
+				"collateralSymbol": "SPCXx",
+				"collateralDecimals": 18,
+				"size": "0",
+				"price": "90000000000000000000",
+				"minted": "0",
+				"sizeAdjusted": "-999000000000000000000",
+				"priceAdjusted": "0",
+				"mintedAdjusted": "-89910000000000000000000",
+				"annualInterestPPM": 15000,
+				"basePremiumPPM": 10000,
+				"riskPremiumPPM": 5000,
+				"reserveContribution": 250000,
+				"feeTimeframe": 29096664,
+				"feePPM": 13839,
+				"feePaid": "0"
+			}
+		],
+		"next": "1:0xaf38f98bc1080ff1f597a8ae0d0407f27dbaa743:2"
+	},
+	"/positions/transfers": {
+		"items": [
+			{
+				"chainId": 1,
+				"position": "0x30a09fac44f236164daf97c1f99b487d275f852b",
+				"count": 1,
+				"version": 2,
+				"txHash": "0x8fdfe468a060898af9c32f3748f56ad63b07fe9b1d6ff7a1040aba749d621863",
+				"created": 1797485843,
+				"previousOwner": "0x0000000000000000000000000000000000000000",
+				"newOwner": "0x963ec454423cd543db08bc38fc7b3036b425b301"
+			},
+			{
+				"chainId": 1,
+				"position": "0x89ed6a7c5e43c89ca9eed90b59fb71b211668877",
+				"count": 1,
+				"version": 2,
+				"txHash": "0x5778ad69905095d32d80e186d1686b518467be075705df79bafba33e3cc1d85d",
+				"created": 1797202067,
+				"previousOwner": "0x0000000000000000000000000000000000000000",
+				"newOwner": "0x6c5041ab67f49e1d94fa7436f05a8f761f539322"
+			}
+		],
+		"next": "1:0x37ed203226a65d60f30159faf6bd5ba159a54a08:1"
+	},
+	"/positions/owners/{address}/debt": [
+		{
+			"year": 2026,
+			"debt": "21191075073114693049600"
+		}
+	],
+	"/positions/owners/{address}/history": [
+		{
+			"year": 2026,
+			"positions": [
+				{
+					"chainId": 1,
+					"position": "0x9026d4d100423c2e37efd208d616081167bb9f7d"
+				},
+				{
+					"chainId": 1,
+					"position": "0xb404f07e8f535e16b7ffc4c0e55e955ae9264ff6"
+				}
+			]
+		}
+	],
+	"/positions/{address}": {
+		"chainId": 1,
+		"position": "0xb404f07e8f535e16b7ffc4c0e55e955ae9264ff6",
+		"version": 2,
+		"owner": "0x50520f13875139b79ece690f370b7859d9c226b1",
+		"original": "0x194e0d684f1cc6d93843fead521f3d54a5879f4e",
+		"parent": "0x194e0d684f1cc6d93843fead521f3d54a5879f4e",
+		"collateral": "0x2260fac5e5542a773aa44fbcfedf7c193bc2c599",
+		"collateralName": "Wrapped BTC",
+		"collateralSymbol": "WBTC",
+		"collateralDecimals": 8,
+		"created": 1796901371,
+		"isOriginal": false,
+		"isClone": true,
+		"minimumCollateral": "30000000",
+		"annualInterestPPM": 10000,
+		"riskPremiumPPM": 0,
+		"reserveContribution": 200000,
+		"start": 1781535455,
+		"expiration": 1843725131,
+		"challengePeriod": 86400,
+		"price": "225181763950000000000000000000000",
+		"collateralBalance": "50000000",
+		"minted": "11259088197500000000000",
+		"limitForPosition": "11259088197500000000000",
+		"availableForPosition": "0",
+		"limitForClones": "2000000000000000000000000",
+		"availableForClones": "173511156158606633688000",
+		"availableForMinting": "173511156158606633688000",
+		"cooldown": 0,
+		"closed": false,
+		"denied": false,
+		"denyDate": 0,
+		"updated": 1796901371
+	},
+	"/ecosystem/minter/list": [
+		{
+			"chainId": 8453,
+			"txHash": "0x9ff06583d1432f08d1211d5f9ee58a2516f56f85df8d7b8e30364e85cb533fb6",
+			"minter": "0xf6e6d3d50c537caca6292d2d633d7aa1e46a8b01",
+			"applicationPeriod": 1209600,
+			"applicationFee": "1000000000000000000000",
+			"applyMessage": "base",
+			"applyDate": 1795329158,
+			"suggestor": "0xf6e6d3d50c537caca6292d2d633d7aa1e46a8b01",
+			"denyMessage": "FCS",
+			"denyDate": 1795336854,
+			"denyTxHash": "0xe17ad3fa2bee3d2fcb0679fe68ad466f164caef65e3cddf9c079efeeebd92283",
+			"vetor": "0xa6a49d09321f701ab4295e5eb115e65ecf9b83b5"
+		},
+		{
+			"chainId": 8453,
+			"txHash": "0xb5894e457cc0b8c8a4325775f8766db4081c3a33d689a2ab2a5acc80ac1c97bf",
+			"minter": "0x543308f87694442e03e4c63b7a2f90e135d90998",
+			"applicationPeriod": 5184000,
+			"applicationFee": "1000000000000000000000",
+			"applyMessage": "VCHF Bridge 2027",
+			"applyDate": 1793870601,
+			"suggestor": "0xf1e19a5a4e7607763481ce6cefc1340c6f122cd8",
+			"denyMessage": null,
+			"denyDate": null,
+			"denyTxHash": null,
+			"vetor": null
+		}
+	],
+	"/ecosystem/collateral": [
+		{
+			"chainId": 1,
+			"address": "0x2260fac5e5542a773aa44fbcfedf7c193bc2c599",
+			"name": "Wrapped BTC",
+			"symbol": "WBTC",
+			"decimals": 8,
+			"positions": ["0xb404f07e8f535e16b7ffc4c0e55e955ae9264ff6", "0x9026d4d100423c2e37efd208d616081167bb9f7d"]
+		},
+		{
+			"chainId": 1,
+			"address": "0x8747a3114ef7f0eebd3eb337f745e31dbf81a952",
+			"name": "Draggable quitt.shares",
+			"symbol": "DQTS",
+			"decimals": 0,
+			"positions": ["0x284f6025233504c82ea9ee43004a8dceb6adc524", "0xb40eee4076135f6807ad7b956857640cbab8dd00"]
+		}
+	],
+	"/ecosystem/collateral/stats": {
+		"totalValueLocked": {
+			"usd": 49391631.427923724,
+			"chf": 42878197.85879143
+		},
+		"collaterals": [
+			{
+				"chainId": 1,
+				"address": "0x2260fac5e5542a773aa44fbcfedf7c193bc2c599",
+				"name": "Wrapped BTC",
+				"symbol": "WBTC",
+				"decimals": 8,
+				"positions": {
+					"open": 10,
+					"requested": 0,
+					"originals": 2,
+					"clones": 8
+				},
+				"totalMinted": 3478342.296631406,
+				"totalLimit": 6000000,
+				"totalBalanceRaw": "11844481646",
+				"totalValueLocked": {
+					"usd": 5281700.544885552,
+					"chf": 4585185.677152057
+				},
+				"price": {
+					"usd": 44592.07842725,
+					"chf": 38711.58
+				}
+			},
+			{
+				"chainId": 1,
+				"address": "0x8747a3114ef7f0eebd3eb337f745e31dbf81a952",
+				"name": "Draggable quitt.shares",
+				"symbol": "DQTS",
+				"decimals": 0,
+				"positions": {
+					"open": 2,
+					"requested": 0,
+					"originals": 0,
+					"clones": 2
+				},
+				"totalMinted": 4020000,
+				"totalLimit": 0,
+				"totalBalanceRaw": "1112039",
+				"totalValueLocked": {
+					"usd": 10569582.58231144,
+					"chf": 9175737.673507279
+				},
+				"price": {
+					"usd": 9.50468696,
+					"chf": 8.25
+				}
+			}
+		]
+	},
+	"/ecosystem/fps/info": {
+		"erc20": {
+			"name": "Frankencoin Pool Share",
+			"symbol": "FPS",
+			"decimals": 18
+		},
+		"chains": {
+			"1": {
+				"chainId": 1,
+				"address": "0x1bA26788dfDe592fec8bcB0Eaff472a42BE341B2"
+			}
+		},
+		"token": {
+			"price": 1352.4895515150988,
+			"totalSupply": 8614.620083842947,
+			"marketCap": 11651183.653669713
+		},
+		"earnings": {
+			"profit": 1963609.412820986,
+			"loss": 355091.38682291843
+		},
+		"reserve": {
+			"balance": 11173154.879030647,
+			"equity": 3883727.8845565706,
+			"minter": 7289426.994474078
+		}
+	},
+	"/ecosystem/frankencoin/info": {
+		"erc20": {
+			"name": "Frankencoin",
+			"symbol": "ZCHF",
+			"decimals": 18
+		},
+		"chains": [
+			{
+				"chainId": 1,
+				"updated": 1797592175,
+				"address": "0xb58e61c3098d85632df34eecfb899a1ed80921cb",
+				"supply": 26500385.20834787,
+				"counter": {
+					"mint": 3499,
+					"burn": 3160,
+					"balance": 170972
+				}
+			},
+			{
+				"chainId": 10,
+				"updated": 1797592211,
+				"address": "0xd4dd9e2f021bb459d5a5f6c24c12fe09c5d45553",
+				"supply": 1647251.206386312,
+				"counter": {
+					"mint": 662,
+					"burn": 450,
+					"balance": 32550
+				}
+			}
+		],
+		"token": {
+			"usd": 1.1519054879727602,
+			"supply": 30972092.86337064
+		},
+		"fps": {
+			"price": 1352.4895515150988,
+			"totalSupply": 8614.620083842947,
+			"marketCap": 11651183.653669713
+		},
+		"tvl": {
+			"usd": 49391631.427923724,
+			"chf": 42878197.85879143
+		}
+	},
+	"/ecosystem/frankencoin/keyvalues": [
+		{
+			"id": "Equity:BookedLosses",
+			"amount": "336637926896430934991209"
+		},
+		{
+			"id": "Equity:BookedProfits",
+			"amount": "1954609412820986059614969"
+		}
+	],
+	"/ecosystem/frankencoin/totalsupply": [
+		{
+			"created": 1698451200,
+			"supply": 25000,
+			"allocation": {
+				"1": 25000,
+				"10": 0,
+				"100": 0,
+				"137": 0,
+				"146": 0,
+				"8453": 0,
+				"42161": 0,
+				"43114": 0
+			}
+		},
+		{
+			"created": 1698537600,
+			"supply": 26001,
+			"allocation": {
+				"1": 26001,
+				"10": 0,
+				"100": 0,
+				"137": 0,
+				"146": 0,
+				"8453": 0,
+				"42161": 0,
+				"43114": 0
+			}
+		}
+	],
+	"/ecosystem/stablecoin-bridge/list": [
+		{
+			"chainId": 1,
+			"bridge": "0x3e445ff4dddf0ff8ae7458c9746ed80bd664f6c1",
+			"token": "0xbd4dfc058eb95b8de5ceaf39966a1a70f5556f78",
+			"version": 2,
+			"updated": 1797567935,
+			"minted": "1271045037745000000000000",
+			"mintVolume": "6266802376681000000000000",
+			"burnVolume": "4995757338936000000000000",
+			"creditVolume": "0",
+			"payoutVolume": "0",
+			"mintCounter": 429,
+			"burnCounter": 505,
+			"creditCounter": 0,
+			"payoutCounter": 0,
+			"name": "AllUnity CHF",
+			"symbol": "CHFAU",
+			"decimals": 6,
+			"balance": "1271045037745",
+			"limit": "10000000000000000000000000"
+		}
+	],
+	"/ecosystem/stablecoin-bridge/events": {
+		"items": [
+			{
+				"chainId": 1,
+				"txHash": "0x835963576822b42b1a85c40d312d5f68063e8fca2aef6fd140db162b2d132cbe",
+				"logIndex": 153,
+				"bridge": "0x3e445ff4dddf0ff8ae7458c9746ed80bd664f6c1",
+				"kind": "Mint",
+				"account": "0x559cedf006cd7753bdc6fcc674611c458c92ce4a",
+				"txFrom": "0xbe866376356ca42c4ae406291199c6e0feda73a0",
+				"amount": "299938447000000000000",
+				"minted": "1271045037745000000000000",
+				"created": 1797567935,
+				"blockheight": 26654832
+			},
+			{
+				"chainId": 1,
+				"txHash": "0xd702fbff830cdbfb4a7a78d2c9528a49f1d8721e597db59362e5b331f7574fe1",
+				"logIndex": 2141,
+				"bridge": "0x3e445ff4dddf0ff8ae7458c9746ed80bd664f6c1",
+				"kind": "Mint",
+				"account": "0x559cedf006cd7753bdc6fcc674611c458c92ce4a",
+				"txFrom": "0xbe866376356ca42c4ae406291199c6e0feda73a0",
+				"amount": "645090455000000000000",
+				"minted": "1270745099298000000000000",
+				"created": 1797544355,
+				"blockheight": 26652872
+			}
+		],
+		"next": "eyJqc29uIjp7ImNyZWF0ZWQiOiIxNzk2NzczMDU1IiwiY2hhaW5JZCI6MSwidHhIYXNoIjoiMHhlZjgzZDQyM2UyMThiOWY0OGViMTg1ODk1OTNkMzNhZDQ3NGEzODRlYmE4NmEzZmIxNGQ5MDhjNjc1Y2MyMjAxIiwibG9nSW5kZXgiOjI1MX0sIm1ldGEiOnsidmFsdWVzIjp7ImNyZWF0ZWQiOlsiYmlnaW50Il19LCJ2IjoxfX0="
+	},
+	"/prices": [
+		{
+			"chainId": 1,
+			"address": "0x2e880962a9609aa3eab4def919fe9e917e99073b",
+			"name": "Boss Info AG",
+			"symbol": "BOSS",
+			"decimals": 0,
+			"price": {
+				"chf": 6.7319,
+				"usd": 7.754539867
+			},
+			"source": "defillama",
+			"timestamp": 1797592630043
+		},
+		{
+			"chainId": 1,
+			"address": "0x8747a3114ef7f0eebd3eb337f745e31dbf81a952",
+			"name": "Draggable quitt.shares",
+			"symbol": "DQTS",
+			"decimals": 0,
+			"price": {
+				"chf": 8.2512,
+				"usd": 9.50468696
+			},
+			"source": "defillama",
+			"timestamp": 1797592629549
+		}
+	],
+	"/prices/ticker/{ticker}": {
+		"chf": 38711.5773,
+		"usd": 44592.07842725
+	},
+	"/prices/owners/{address}/value-locked": [
+		{
+			"year": 2026,
+			"value": "46453586938539330000000"
+		}
+	],
+	"/prices/market-chart": {
+		"frankencoin": {
+			"prices": [
+				[1789819200000, 0.997753938449709],
+				[1789822800000, 0.9979258610566683]
+			],
+			"market_caps": [
+				[1789819200000, 35315489.31845371],
+				[1789822800000, 35321574.517174244]
+			],
+			"total_volumes": [
+				[1789819200000, 192385.15231732585],
+				[1789822800000, 183844.6244294354]
+			]
+		},
+		"frankencoin-shares": {
+			"prices": [
+				[1790726400000, 1299.7662607630077],
+				[1790730000000, 1299.5916583566857]
+			],
+			"market_caps": [
+				[1790726400000, 0],
+				[1790730000000, 0]
+			],
+			"total_volumes": [
+				[1790726400000, 65.26726305008249],
+				[1790730000000, 65.25849545738016]
+			]
+		}
+	},
+	"/prices/history": [
+		{
+			"address": "0x1ba26788dfde592fec8bcb0eaff472a42be341b2",
+			"timestamp": 1792022400000,
+			"price": {
+				"chf": 1270.9376
+			},
+			"history": {
+				"1759104000000": 1162.04,
+				"1759190400000": 1162.04,
+				"1759276800000": 1160.86,
+				"1759363200000": 1160.84
+			}
+		},
+		{
+			"address": "0x1f9840a85d5af5bf1d1762f925bdaddc4201f984",
+			"timestamp": 1792022400000,
+			"price": {
+				"chf": 2.9491
+			},
+			"history": {
+				"1759104000000": 6.22,
+				"1759190400000": 6.11,
+				"1759276800000": 6.36,
+				"1759363200000": 6.64
+			}
+		}
+	],
+	"/prices/history/ratio": {
+		"timestamp": 1792022400000,
+		"collateralRatioByFreeFloat": {
+			"1759104000000": 3.174641817504172,
+			"1759190400000": 3.143981232813584,
+			"1759276800000": 3.206742269472576,
+			"1759363200000": 3.304779806931574
+		},
+		"collateralRatioBySupply": {
+			"1759104000000": 1.707926554759211,
+			"1759190400000": 1.692614297705414,
+			"1759276800000": 1.728113445175994,
+			"1759363200000": 1.780958105769936
+		}
+	},
+	"/prices/history/{address}": {
+		"address": "0x2260fac5e5542a773aa44fbcfedf7c193bc2c599",
+		"timestamp": 1792022400000,
+		"price": {
+			"chf": 68141.3981
+		},
+		"history": {
+			"1759104000000": 91352,
+			"1759190400000": 91159.2,
+			"1759276800000": 93231.75,
+			"1759363200000": 96034.4
+		}
+	},
+	"/savings/leadrate": [
+		{
+			"chainId": 1,
+			"module": "0x27d9ad987bde08a0d083ef7e0e4043c857a17b38",
+			"rate": {
+				"chainId": 1,
+				"created": 1774638431,
+				"blockheight": 24750879,
+				"count": 4,
+				"module": "0x27d9ad987bde08a0d083ef7e0e4043c857a17b38",
+				"txHash": "0x21fd3545ee08be786fde2650b1abd428909874dfe2cf1238602232147320750f",
+				"approvedRate": 35000
+			},
+			"proposal": {
+				"chainId": 1,
+				"created": 1773946439,
+				"blockheight": 24693455,
+				"count": 3,
+				"module": "0x27d9ad987bde08a0d083ef7e0e4043c857a17b38",
+				"txHash": "0xa6d1182ac9a40ee858f0eb6e73fcb04c75459c83ad20f22ad0a4c6ff888b91d6",
+				"proposer": "0x963ec454423cd543db08bc38fc7b3036b425b301",
+				"nextRate": 35000,
+				"nextChange": 1774551239
+			},
+			"isProposal": false,
+			"isPending": false,
+			"isSynced": true,
+			"open": false
+		},
+		{
+			"chainId": 1,
+			"module": "0x3bf301b0e2003e75a3e86ab82bd1eff6a9dfb2ae",
+			"rate": {
+				"chainId": 1,
+				"created": 1770732299,
+				"blockheight": 24426855,
+				"count": 6,
+				"module": "0x3bf301b0e2003e75a3e86ab82bd1eff6a9dfb2ae",
+				"txHash": "0x601f91c88fe6be0cdc26c0170e17806031bd49e114cfb3cbf2a300691f9c6ffe",
+				"approvedRate": 10000
+			},
+			"proposal": {
+				"chainId": 1,
+				"created": 1770112811,
+				"blockheight": 24375596,
+				"count": 5,
+				"module": "0x3bf301b0e2003e75a3e86ab82bd1eff6a9dfb2ae",
+				"txHash": "0x2fcec73d70f0f46065bf8485f4cd931b2870920ed1f88338702ae225e19f05ba",
+				"proposer": "0x5a57dd9c623e1403af1d810673183d89724a4e0c",
+				"nextRate": 10000,
+				"nextChange": 1770717611
+			},
+			"isProposal": false,
+			"isPending": false,
+			"isSynced": true,
+			"open": false
+		}
+	],
+	"/savings/leadrate/rates": [
+		{
+			"chainId": 100,
+			"created": 1776267680,
+			"blockheight": 45688245,
+			"count": 5,
+			"module": "0xbf594d0fed79ae56d910cb01b5dd4f4c57b04402",
+			"txHash": "0x2463a01d7b55be218a3f8e1b268852cc2c2cd8f3f862280306fcf0a6fa70571f",
+			"approvedRate": 35000
+		},
+		{
+			"chainId": 10,
+			"created": 1776267625,
+			"blockheight": 150334424,
+			"count": 5,
+			"module": "0x6426324af1b14df3cd03b2d500529083c5ea61bc",
+			"txHash": "0x68c359d88dc971ef00783741991de3203e615714a2557907d963bf150a601e03",
+			"approvedRate": 35000
+		}
+	],
+	"/savings/leadrate/proposals": [
+		{
+			"chainId": 1,
+			"created": 1773946439,
+			"blockheight": 24693455,
+			"count": 3,
+			"module": "0x27d9ad987bde08a0d083ef7e0e4043c857a17b38",
+			"txHash": "0xa6d1182ac9a40ee858f0eb6e73fcb04c75459c83ad20f22ad0a4c6ff888b91d6",
+			"proposer": "0x963ec454423cd543db08bc38fc7b3036b425b301",
+			"nextRate": 35000,
+			"nextChange": 1774551239
+		},
+		{
+			"chainId": 1,
+			"created": 1770112811,
+			"blockheight": 24375596,
+			"count": 5,
+			"module": "0x3bf301b0e2003e75a3e86ab82bd1eff6a9dfb2ae",
+			"txHash": "0x2fcec73d70f0f46065bf8485f4cd931b2870920ed1f88338702ae225e19f05ba",
+			"proposer": "0x5a57dd9c623e1403af1d810673183d89724a4e0c",
+			"nextRate": 10000,
+			"nextChange": 1770717611
+		}
+	],
+	"/savings": {
+		"modules": [
+			{
+				"chainId": 1,
+				"module": "0x27d9ad987bde08a0d083ef7e0e4043c857a17b38",
+				"updated": 1797585203,
+				"balance": "9507568822165174949251207",
+				"save": "40075977682359429656158429",
+				"withdraw": "30853331527442880017525546",
+				"interest": "285050694047388278133648",
+				"rate": 35000,
+				"counter": {
+					"save": 2433,
+					"withdraw": 1830,
+					"interest": 3385,
+					"rateProposed": 3,
+					"rateChanged": 4
+				}
+			},
+			{
+				"chainId": 1,
+				"module": "0x3bf301b0e2003e75a3e86ab82bd1eff6a9dfb2ae",
+				"updated": 1793139395,
+				"balance": "10010000000000000000",
+				"save": "4812984601406054269809375",
+				"withdraw": "4832499404286010667551323",
+				"interest": "19524812879956397741948",
+				"rate": 10000,
+				"counter": {
+					"save": 96,
+					"withdraw": 67,
+					"interest": 99,
+					"rateProposed": 6,
+					"rateChanged": 6
+				}
+			}
+		],
+		"totalBalance": "10748640589396229041290534",
+		"totalInterest": "346802644441747583894542",
+		"ratioOfSupply": 0.3470427599714511
+	},
+	"/savings/accounts": {
+		"items": [
+			{
+				"chainId": 1,
+				"module": "0x27d9ad987bde08a0d083ef7e0e4043c857a17b38",
+				"account": "0xe5f130253ff137f9917c0107659a4c5262abf6b0",
+				"created": 1767010931,
+				"updated": 1797578291,
+				"balance": "882500508062412159277581",
+				"save": "1185513801902427815508299",
+				"withdraw": "308557144658185691756638",
+				"interest": "5543850818170035525920",
+				"counter": {
+					"save": 413,
+					"withdraw": 257,
+					"interest": 518
+				}
+			},
+			{
+				"chainId": 1,
+				"module": "0x27d9ad987bde08a0d083ef7e0e4043c857a17b38",
+				"account": "0xb484094662989f61b72aff56b4ab537cbb2f1f20",
+				"created": 1761678803,
+				"updated": 1785447527,
+				"balance": "612000000000000000000000",
+				"save": "840249774651106959392519",
+				"withdraw": "240639015522057643754995",
+				"interest": "12389240870950684362476",
+				"counter": {
+					"save": 5,
+					"withdraw": 3,
+					"interest": 8
+				}
+			}
+		],
+		"next": "100"
+	},
+	"/savings/activity": {
+		"items": [
+			{
+				"chainId": 100,
+				"module": "0xbf594d0fed79ae56d910cb01b5dd4f4c57b04402",
+				"account": "0x6165946250dd04740ab1409217e95a4f38374fe9",
+				"created": 1797589320,
+				"blockheight": 49850979,
+				"count": 40126,
+				"txHash": "0x42248b549dbcd66a6319ca5876aef83fd98722442e931ec160dfd7bb3b80d308",
+				"kind": "Withdrawn",
+				"amount": "500000000000000000000",
+				"rate": 35000,
+				"save": "4045263111518844230447420",
+				"withdraw": "3769422311505043926938724",
+				"interest": "24355459122278839070141",
+				"balance": "300196259136079142578837"
+			},
+			{
+				"chainId": 100,
+				"module": "0xbf594d0fed79ae56d910cb01b5dd4f4c57b04402",
+				"account": "0x6165946250dd04740ab1409217e95a4f38374fe9",
+				"created": 1797589320,
+				"blockheight": 49850979,
+				"count": 40125,
+				"txHash": "0x42248b549dbcd66a6319ca5876aef83fd98722442e931ec160dfd7bb3b80d308",
+				"kind": "InterestCollected",
+				"amount": "18167785626542365045",
+				"rate": 35000,
+				"save": "4045263111518844230447420",
+				"withdraw": "3768922311505043926938724",
+				"interest": "24355459122278839070141",
+				"balance": "300696259136079142578837"
+			}
+		],
+		"next": "eyJqc29uIjp7ImNyZWF0ZWQiOiIxNzk3NDU4MzA0IiwiY2hhaW5JZCI6ODQ1MywibW9kdWxlIjoiMHg2NDI2MzI0YWYxYjE0ZGYzY2QwM2IyZDUwMDUyOTA4M2M1ZWE2MWJjIiwiYWNjb3VudCI6IjB4MzIxNzM4ZTI2MTA0OGFlOGNhNDIzZTIxMjRjZTU2MTcxMjg2N2U4ZSIsImNvdW50IjoiODA3In0sIm1ldGEiOnsidmFsdWVzIjp7ImNyZWF0ZWQiOlsiYmlnaW50Il0sImNvdW50IjpbImJpZ2ludCJdfSwidiI6MX19"
+	},
+	"/savings/referrer/{referrer}/accounts": [
+		{
+			"chainId": 100,
+			"module": "0xbf594d0fed79ae56d910cb01b5dd4f4c57b04402",
+			"account": "0x2ee50c84d344c1370d536bd6ef371192b2753b26",
+			"created": 1792778810,
+			"updated": 1792783110,
+			"balance": "10067299675536344215550",
+			"referrer": "0x40d5faafb4540fb1f8f0af5b293425d11cd07fb4",
+			"referrerFee": 100000
+		},
+		{
+			"chainId": 1,
+			"module": "0x27d9ad987bde08a0d083ef7e0e4043c857a17b38",
+			"account": "0xd6307620e39e7732090e27d986e9c30a948e7b51",
+			"created": 1774880867,
+			"updated": 1794479219,
+			"balance": "9000000000000000000000",
+			"referrer": "0x40d5faafb4540fb1f8f0af5b293425d11cd07fb4",
+			"referrerFee": 100000
+		}
+	],
+	"/savings/referrer/{referrer}/earnings": [
+		{
+			"chainId": 100,
+			"module": "0xbf594d0fed79ae56d910cb01b5dd4f4c57b04402",
+			"account": "0x5d0ce9de9f4a26e3999dce56ff62ca5db97608e3",
+			"created": 1792349155,
+			"updated": 1796461900,
+			"referrer": "0x40d5faafb4540fb1f8f0af5b293425d11cd07fb4",
+			"earnings": "136593610128365362231"
+		},
+		{
+			"chainId": 100,
+			"module": "0xbf594d0fed79ae56d910cb01b5dd4f4c57b04402",
+			"account": "0x02a6e8b23d1a89fe1bb00508e7dda11efe662ef2",
+			"created": 1792843790,
+			"updated": 1796113990,
+			"referrer": "0x40d5faafb4540fb1f8f0af5b293425d11cd07fb4",
+			"earnings": "6252914016307962791"
+		}
+	],
+	"/challenges": [
+		{
+			"chainId": 1,
+			"position": "0x421c7c0617174d0cc6e328514e8e8b4dd284d199",
+			"number": 23,
+			"version": 2,
+			"txHash": "0x643dbcc9f2320a9d17bc1967feb76359c04386b9e8e37aeb026d0d8049b1a57f",
+			"challenger": "0x5a57dd9c623e1403af1d810673183d89724a4e0c",
+			"start": 1796479187,
+			"created": 1796479187,
+			"duration": 86400,
+			"size": "20000000000000000000",
+			"liqPrice": "1500000000000000000000",
+			"bids": 6,
+			"filledSize": "20000000000000000000",
+			"acquiredCollateral": "0",
+			"status": "Success",
+			"phase": null,
+			"currentPrice": null
+		},
+		{
+			"chainId": 1,
+			"position": "0xae59b081d3952d6f4115fd698043973ff43c4558",
+			"number": 22,
+			"version": 2,
+			"txHash": "0xc360fd3bedbb4c4f49f8a89687f64c95bdb04ca96d64e0b41ba25c391f8236b1",
+			"challenger": "0x963ec454423cd543db08bc38fc7b3036b425b301",
+			"start": 1796428319,
+			"created": 1796428319,
+			"duration": 86400,
+			"size": "118000000",
+			"liqPrice": "400000000000000000000000000000000",
+			"bids": 4,
+			"filledSize": "118000000",
+			"acquiredCollateral": "118000000",
+			"status": "Success",
+			"phase": null,
+			"currentPrice": null
+		}
+	],
+	"/challenges/bids": {
+		"items": [
+			{
+				"chainId": 1,
+				"position": "0x8f13b60bdbbb24c2cf2f738a141d7cbbe8f304cf",
+				"number": 21,
+				"numberBid": 5,
+				"version": 2,
+				"txHash": "0x2367a5850ca35b07d81e0f78004329c185cc64935eebab8ff329b1ab29d6209c",
+				"bidder": "0xc0ffeebabe5d496b2dde509f9fa189c25cf29671",
+				"created": 1796607407,
+				"bidType": "Succeeded",
+				"bid": "1126484429999999999999",
+				"price": "394966666666666666666316047824410",
+				"filledSize": "2852100",
+				"acquiredCollateral": "2852100",
+				"challengeSize": "20484137"
+			},
+			{
+				"chainId": 1,
+				"position": "0x8f13b60bdbbb24c2cf2f738a141d7cbbe8f304cf",
+				"number": 21,
+				"numberBid": 4,
+				"version": 2,
+				"txHash": "0x306a4d38e3b1b08ce7a1dcf652ee8315df454f77b1b9f3c9f5ac8e7c7a0c43c4",
+				"bidder": "0xc0ffeebabe5d496b2dde509f9fa189c25cf29671",
+				"created": 1796607407,
+				"bidType": "Succeeded",
+				"bid": "1235406362499999999999",
+				"price": "394966666666666666666346960796067",
+				"filledSize": "3127875",
+				"acquiredCollateral": "3127875",
+				"challengeSize": "20484137"
+			}
+		],
+		"next": null
+	},
+	"/transfer/reference": {
+		"items": [
+			{
+				"chainId": 1,
+				"count": 1015,
+				"created": 1797580007,
+				"txHash": "0x0bd657db9f65ec3c8f26436bcfe805c5400672e6cecac5003b3223e207c2f39e",
+				"sender": "0x9a760aa1fe631fd9ac0aee0965736121c7c132cc",
+				"from": "0x9a760aa1fe631fd9ac0aee0965736121c7c132cc",
+				"to": "0x9a760aa1fe631fd9ac0aee0965736121c7c132cc",
+				"amount": "10000000000000000000000",
+				"reference": "",
+				"targetChain": "3734403246176062136"
+			},
+			{
+				"chainId": 1,
+				"count": 1014,
+				"created": 1797576263,
+				"txHash": "0x55673b21256244ce550c51e9408d5783c24f9d7ba994bc0a14b7deecd41f0038",
+				"sender": "0xe04415142de52c30bc014b74c43a65adb41759b5",
+				"from": "0xe04415142de52c30bc014b74c43a65adb41759b5",
+				"to": "0x80950d70198b399b024f7874a1ba9199e333f93b",
+				"amount": "500000000000000000000",
+				"reference": "",
+				"targetChain": "3734403246176062136"
+			}
+		],
+		"next": "1796755643-1-970"
+	},
+	"/transfer/reference/{chainId}/{count}": {
+		"chainId": 1,
+		"count": 1015,
+		"created": 1797580007,
+		"txHash": "0x0bd657db9f65ec3c8f26436bcfe805c5400672e6cecac5003b3223e207c2f39e",
+		"sender": "0x9a760aa1fe631fd9ac0aee0965736121c7c132cc",
+		"from": "0x9a760aa1fe631fd9ac0aee0965736121c7c132cc",
+		"to": "0x9a760aa1fe631fd9ac0aee0965736121c7c132cc",
+		"amount": "10000000000000000000000",
+		"reference": "",
+		"targetChain": "3734403246176062136"
+	},
+	"/analytics/profitLoss": {
+		"items": [
+			{
+				"chainId": 100,
+				"minter": "0xbf594d0fed79ae56d910cb01b5dd4f4c57b04402",
+				"created": 1797589320,
+				"count": 20348,
+				"kind": "Loss",
+				"amount": "18167785626542365045",
+				"profits": "1000000000000000000000",
+				"losses": "35946041296893666100225",
+				"perFPS": "0"
+			},
+			{
+				"chainId": 1,
+				"minter": "0x27d9ad987bde08a0d083ef7e0e4043c857a17b38",
+				"created": 1797585203,
+				"count": 4119,
+				"kind": "Loss",
+				"amount": "879471026071322",
+				"profits": "1950609412820986059614969",
+				"losses": "312864249308515510530559",
+				"perFPS": "-102090517923"
+			}
+		],
+		"next": "eyJqc29uIjp7ImNyZWF0ZWQiOiIxNzk3MzQyMjk5IiwiY2hhaW5JZCI6MSwibWludGVyIjoiMHgyN2Q5YWQ5ODdiZGUwOGEwZDA4M2VmN2UwZTQwNDNjODU3YTE3YjM4IiwiY291bnQiOiI0MDcyIn0sIm1ldGEiOnsidmFsdWVzIjp7ImNyZWF0ZWQiOlsiYmlnaW50Il0sImNvdW50IjpbImJpZ2ludCJdfSwidiI6MX19"
+	},
+	"/analytics/daily": [
+		{
+			"date": "2023-10-28",
+			"timestamp": 1698451200,
+			"totalInflow": "0",
+			"totalOutflow": "0",
+			"totalEquity": "1000000000000000000000",
+			"totalSavings": "0",
+			"fpsTotalSupply": "1000000000000000000000",
+			"fpsPrice": "3000000000000000000",
+			"realizedNetEarnings": "0",
+			"earningsPerFPS": "0"
+		},
+		{
+			"date": "2023-10-29",
+			"timestamp": 1698537600,
+			"totalInflow": "3000000000000000000000",
+			"totalOutflow": "0",
+			"totalEquity": "26000000000000000000000",
+			"totalSavings": "0",
+			"fpsTotalSupply": "2025614980279934825000",
+			"fpsPrice": "38506824228373646258",
+			"realizedNetEarnings": "3000000000000000000000",
+			"earningsPerFPS": "2493677233697098028"
+		}
+	],
+	"/analytics/fps/exposure": {
+		"general": {
+			"balanceInReserve": 11173154.879030647,
+			"mintersContribution": 7289426.994474078,
+			"equityInReserve": 3883727.8845565706,
+			"fpsPrice": 1352.4895515150988,
+			"fpsTotalSupply": 8614.620083842947,
+			"thetaFromPositions": 1432.100939521186,
+			"thetaPerToken": 0.16624075415782372,
+			"earningsPerAnnum": 522716.84292523295,
+			"earningsPerToken": 60.67787526760566,
+			"priceToEarnings": 22.289665640898896,
+			"priceToBookValue": 3
+		},
+		"exposures": [
+			{
+				"collateral": {
+					"address": "0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf",
+					"chainId": 1,
+					"name": "Coinbase Wrapped BTC",
+					"symbol": "cbBTC"
+				},
+				"positions": {
+					"open": 13,
+					"originals": 2,
+					"clones": 11
+				},
+				"mint": {
+					"totalMinted": 7669972.033573816,
+					"totalContribution": 1533994.406714763,
+					"totalLimit": 85000000,
+					"totalMintedRatio": 0.090234,
+					"interestAverage": 0.016343,
+					"totalTheta": 343.4256245060188,
+					"thetaPerFpsToken": 0.03986544051433293
+				},
+				"reserveRiskWiped": {
+					"fpsPrice": 0,
+					"riskRatio": 1.57992
+				}
+			},
+			{
+				"collateral": {
+					"address": "0x23346b04a7f55b8760e5860aa5a77383d63491cd",
+					"chainId": 1,
+					"name": "Staked yBOLD",
+					"symbol": "ysyBOLD"
+				},
+				"positions": {
+					"open": 2,
+					"originals": 1,
+					"clones": 1
+				},
+				"mint": {
+					"totalMinted": 16376.74401373726,
+					"totalContribution": 3275.348802747452,
+					"totalLimit": 2000000,
+					"totalMintedRatio": 0.008188,
+					"interestAverage": 0.021875,
+					"totalTheta": 0.9814829460287741,
+					"thetaPerFpsToken": 0.00011393223804141791
+				},
+				"reserveRiskWiped": {
+					"fpsPrice": 1347.9270536625604,
+					"riskRatio": 0.003373
+				}
+			}
+		]
+	},
+	"/analytics/fps/earnings": {
+		"minterProposalFees": 28000,
+		"investFees": 37655.41422921556,
+		"redeemFees": 30858.145033319517,
+		"fcsRedemptionFees": 0,
+		"positionProposalFees": 70000,
+		"challengeProfits": 117141.46550495742,
+		"forcedSaleProfits": 0,
+		"otherProfitClaims": 1748467.9473160286,
+		"otherContributions": 1968746.3779780068,
+		"savingsInterestCosts": 346802.6444417476,
+		"challengeLosses": 8288.742381170836,
+		"forcedSaleLosses": 0,
+		"otherLossClaims": 2.1827872842550278e-11
+	},
+	"/analytics/mintingRevenue": {
+		"totals": {
+			"Challenge": {
+				"excessProfit": 38568.38686755502,
+				"reserveReleased": 78573.0786374024,
+				"lossCovered": 8288.742381170836,
+				"net": 108852.72312378659,
+				"count": 35
+			},
+			"ForcedSale": {
+				"excessProfit": 0,
+				"reserveReleased": 0,
+				"lossCovered": 0,
+				"net": 0,
+				"count": 5
+			}
+		},
+		"days": [
+			{
+				"chainId": 1,
+				"date": "2024-11-04",
+				"hub": "V1",
+				"kind": "Challenge",
+				"timestamp": 1730678400,
+				"excessProfit": 0,
+				"reserveReleased": 8000,
+				"lossCovered": 848.8444444444444,
+				"net": 7151.155555555555,
+				"count": 3
+			},
+			{
+				"chainId": 1,
+				"date": "2024-11-19",
+				"hub": "V1",
+				"kind": "Challenge",
+				"timestamp": 1731974400,
+				"excessProfit": 32861.73175,
+				"reserveReleased": 50000,
+				"lossCovered": 0,
+				"net": 82861.73175,
+				"count": 3
+			}
+		]
+	},
+	"/fcs/info": {
+		"metadata": {
+			"blockNumber": "26656884",
+			"blockHash": "0x4b2cbd2e8f6b990847768a996a5fd6e4741317ec62697668096828b39cc97789",
+			"blockTimestamp": 1797592667,
+			"fetchedAt": "2026-12-18T11:17:57.598Z",
+			"readStatus": {
+				"bid": "available"
+			}
+		},
+		"erc20": {
+			"name": "Frankencoin Share",
+			"symbol": "FCS",
+			"decimals": 18
+		},
+		"chain": {
+			"chainId": 1,
+			"address": "0xdb861830d9ae2d1fcf99fa0cfd3973de382b0b5b"
+		},
+		"token": {
+			"ask": 1352.4895515150988,
+			"bid": 1352.4895515150988,
+			"totalAssets": 2615168.4473961103,
+			"totalSupply": 5800.788134296167,
+			"isBinding": false
+		}
+	},
+	"/fcs/discount": {
+		"discount": 1,
+		"recentlyRedeemed": "0",
+		"weightedRecentRedemptions": "0",
+		"redemptionAnchor": 0,
+		"recoveryPeriodSeconds": 604800,
+		"recoveryCountdownSeconds": 0
+	},
+	"/reporting/fps/yearly": [
+		{
+			"year": 2026,
+			"earnings": "43672172537489170570541",
+			"balance": "558807021073308601442",
+			"value": "755780657314927549577979"
+		},
+		{
+			"year": 2025,
+			"earnings": "20704503181580709529677",
+			"balance": "555609070815646769335",
+			"value": "661754929746043660406242"
+		}
+	],
+	"/godeye/tokens": {
+		"sync": {
+			"syncing": false,
+			"phase": "idle",
+			"lastRun": 1797592671737,
+			"lastError": null,
+			"ledgers": 10,
+			"progress": 1,
+			"done": 170972,
+			"target": 170972,
+			"ready": true
+		},
+		"tokens": [
+			{
+				"key": "1:0xb58e61c3098d85632df34eecfb899a1ed80921cb",
+				"chainId": 1,
+				"chain": "Ethereum",
+				"token": "0xb58e61c3098d85632df34eecfb899a1ed80921cb",
+				"symbol": "ZCHF",
+				"transfers": 172433,
+				"firstTs": 1698532559,
+				"lastTs": 1797592175,
+				"syncedAt": 1797592611
+			},
+			{
+				"key": "100:0xd4dd9e2f021bb459d5a5f6c24c12fe09c5d45553",
+				"chainId": 100,
+				"chain": "Gnosis",
+				"token": "0xd4dd9e2f021bb459d5a5f6c24c12fe09c5d45553",
+				"symbol": "ZCHF",
+				"transfers": 149193,
+				"firstTs": 1749113880,
+				"lastTs": 1797592455,
+				"syncedAt": 1797592650
+			}
+		]
+	},
+	"/godeye/addressbook": [
+		{
+			"chainId": 1,
+			"address": "0x4d1b3c1e3306dd3adc0b5e07230348c19032ca3c",
+			"label": "Brokerbot AFS 0x4d1b",
+			"kind": "dex"
+		},
+		{
+			"chainId": 1,
+			"address": "0x80bf7db69556d9521c03461978b8fc731dbbd4e4",
+			"label": "MEV Bot: Yoink",
+			"kind": "contract"
+		}
+	],
+	"/godeye/timeline": [
+		{
+			"t": 1698537599,
+			"supply": 24999.999999999996,
+			"holders": 2,
+			"volume": 25999.999999999996,
+			"minted": 24999.999999999996,
+			"burned": 0,
+			"transfers": 2
+		},
+		{
+			"t": 1698623999,
+			"supply": 26000.999999999996,
+			"holders": 2,
+			"volume": 26001,
+			"minted": 1001,
+			"burned": 0,
+			"transfers": 5
+		}
+	],
+	"/godeye/graph": {
+		"token": {
+			"key": "1:0xb58e61c3098d85632df34eecfb899a1ed80921cb",
+			"chainId": 1,
+			"chain": "Ethereum",
+			"token": "0xb58e61c3098d85632df34eecfb899a1ed80921cb",
+			"symbol": "ZCHF",
+			"transfers": 172433,
+			"firstTs": 1698532559,
+			"lastTs": 1797592175,
+			"syncedAt": 1797592611
+		},
+		"mode": "entities",
+		"at": 1797592175,
+		"from": 0,
+		"supply": 26500385.208347745,
+		"holders": 1751,
+		"totalNodes": 1751,
+		"coverage": 0.43837118506024575,
+		"nodes": [
+			{
+				"id": "0x1ba26788dfde592fec8bcb0eaff472a42be341b2",
+				"label": "Equity (FPS)",
+				"kind": "equity",
+				"balance": 11173154.87903061,
+				"share": 0.42162235722939656,
+				"inflow": 32424036.58001939,
+				"outflow": 21250881.70098876,
+				"txs": 6121,
+				"first": 1698532583,
+				"last": 1797585203
+			},
+			{
+				"id": "0x27d9ad987bde08a0d083ef7e0e4043c857a17b38",
+				"label": "Savings (Referral)",
+				"kind": "savings",
+				"balance": 9507586.822165215,
+				"share": 0.35877164605027256,
+				"inflow": 40361046.376406744,
+				"outflow": 30853459.554241598,
+				"txs": 8104,
+				"first": 1749571271,
+				"last": 1797585203
+			}
+		],
+		"edges": [
+			{
+				"s": "0x32a5fb05b9f5eb0c64f68affcd1c33ebbe763c26",
+				"t": "0x8e4318e2cb1ae291254b187001a59a1f8ac78cef",
+				"amount": 879533247.1732146,
+				"count": 1847,
+				"first": 1770105755,
+				"last": 1797588563
+			},
+			{
+				"s": "0x8e4318e2cb1ae291254b187001a59a1f8ac78cef",
+				"t": "0x32a5fb05b9f5eb0c64f68affcd1c33ebbe763c26",
+				"amount": 877062082.903628,
+				"count": 2007,
+				"first": 1770105875,
+				"last": 1797588551
+			}
+		],
+		"kinds": [
+			{
+				"kind": "mint",
+				"addresses": 0,
+				"balance": 0,
+				"inflow": 82131416.9702175,
+				"outflow": 108631802.17856504
+			},
+			{
+				"kind": "wallet",
+				"addresses": 1682,
+				"balance": 3510983.5681399335,
+				"inflow": 1602875348.120116,
+				"outflow": 1599364364.3556306
+			}
+		]
+	},
+	"/godeye/holders": {
+		"at": 1797592175,
+		"supply": 26500385.208347745,
+		"holders": 1751,
+		"top1": 0.42162235722939656,
+		"top10": 0.8909575748734302,
+		"top100": 0.9846212766030751,
+		"buckets": [
+			{
+				"label": "< 100",
+				"holders": 1221,
+				"balance": 15795.646491956168
+			},
+			{
+				"label": "100 – 1k",
+				"holders": 311,
+				"balance": 103521.29547973718
+			}
+		],
+		"total": 1751,
+		"list": [
+			{
+				"address": "0x1ba26788dfde592fec8bcb0eaff472a42be341b2",
+				"label": "Equity (FPS)",
+				"kind": "equity",
+				"balance": 11173154.87903061,
+				"share": 0.42162235722939656,
+				"since": 1698532583
+			},
+			{
+				"address": "0x27d9ad987bde08a0d083ef7e0e4043c857a17b38",
+				"label": "Savings (Referral)",
+				"kind": "savings",
+				"balance": 9507586.822165215,
+				"share": 0.35877164605027256,
+				"since": 1749571271
+			}
+		]
+	},
+	"/godeye/address/{address}/transfers": {
+		"address": "0x50520f13875139b79ece690f370b7859d9c226b1",
+		"token": {
+			"key": "1:0xb58e61c3098d85632df34eecfb899a1ed80921cb",
+			"chainId": 1,
+			"chain": "Ethereum",
+			"token": "0xb58e61c3098d85632df34eecfb899a1ed80921cb",
+			"symbol": "ZCHF",
+			"transfers": 172433,
+			"firstTs": 1698532559,
+			"lastTs": 1797592175,
+			"syncedAt": 1797592611
+		},
+		"from": 1767225600,
+		"to": 1769904000,
+		"peerMatched": true,
+		"more": false,
+		"transfers": []
+	},
+	"/godeye/search": [
+		{
+			"address": "0x50520f13875139b79ece690f370b7859d9c226b1",
+			"label": null,
+			"kind": "wallet"
+		}
+	],
+	"/godeye/address/{address}": {
+		"address": "0x50520f13875139b79ece690f370b7859d9c226b1",
+		"label": null,
+		"kind": "wallet",
+		"token": {
+			"key": "1:0xb58e61c3098d85632df34eecfb899a1ed80921cb",
+			"chainId": 1,
+			"chain": "Ethereum",
+			"token": "0xb58e61c3098d85632df34eecfb899a1ed80921cb",
+			"symbol": "ZCHF",
+			"transfers": 172433,
+			"firstTs": 1698532559,
+			"lastTs": 1797592175,
+			"syncedAt": 1797592611
+		},
+		"balance": 0,
+		"share": 0,
+		"inflow": 20860.922545745463,
+		"outflow": 20860.922545745463,
+		"minted": 0,
+		"burned": 0,
+		"txs": 4,
+		"first": 1796498855,
+		"last": 1796902631,
+		"history": [
+			{
+				"t": 1796428800,
+				"balance": 0
+			},
+			{
+				"t": 1796860800,
+				"balance": 0
+			}
+		],
+		"sources": [
+			{
+				"address": "0x55cd2820735db56ca0965be224d71994265f8bee",
+				"label": "Clone Helper",
+				"kind": "minter",
+				"amount": 20860.922545745463,
+				"count": 2,
+				"last": 1796901371
+			}
+		],
+		"destinations": [
+			{
+				"address": "0x111116056ad60f0f4fb52d60852f9acd2fafca11",
+				"label": null,
+				"kind": "wallet",
+				"amount": 12020.815670213746,
+				"count": 1,
+				"last": 1796500391
+			},
+			{
+				"address": "0x111117da07cd15dd3d6e0919d3503fec3242ca11",
+				"label": null,
+				"kind": "wallet",
+				"amount": 8840.106875531717,
+				"count": 1,
+				"last": 1796902631
+			}
+		],
+		"origin": [
+			{
+				"address": "0x55cd2820735db56ca0965be224d71994265f8bee",
+				"label": "Clone Helper",
+				"kind": "minter",
+				"amount": 20860.922545745463,
+				"count": 2,
+				"last": 1796901371,
+				"via": [
+					{
+						"address": "0x801b3c232dcc8f75ee6a1f0bcce29f16db1cb44c",
+						"label": "Position LsETH 801b",
+						"kind": "position",
+						"amount": 450626.8378943126,
+						"count": 1,
+						"last": 1779200675
+					},
+					{
+						"address": "0x284f6025233504c82ea9ee43004a8dceb6adc524",
+						"label": "Position DQTS 284f",
+						"kind": "position",
+						"amount": 295517.5,
+						"count": 1,
+						"last": 1796472059
+					}
+				]
+			}
+		],
+		"recent": [
+			{
+				"txHash": "0x193dcbb915513974ef7563031344fcc91d47ce0b66b821cf867b63fde98899cb",
+				"t": 1796902631,
+				"from": "0x50520f13875139b79ece690f370b7859d9c226b1",
+				"to": "0x111117da07cd15dd3d6e0919d3503fec3242ca11",
+				"amount": 8840.106875531717
+			},
+			{
+				"txHash": "0xed4996ad178ba312271bacc5cbb5ec0bd9d52ebd2a2e7b4cf49f37370131414b",
+				"t": 1796901371,
+				"from": "0x55cd2820735db56ca0965be224d71994265f8bee",
+				"to": "0x50520f13875139b79ece690f370b7859d9c226b1",
+				"amount": 8840.106875531717
+			}
+		]
+	},
+	"/godeye/address/{address}/journey": {
+		"address": "0x50520f13875139b79ece690f370b7859d9c226b1",
+		"label": null,
+		"kind": "wallet",
+		"token": {
+			"key": "1:0xb58e61c3098d85632df34eecfb899a1ed80921cb",
+			"chainId": 1,
+			"chain": "Ethereum",
+			"token": "0xb58e61c3098d85632df34eecfb899a1ed80921cb",
+			"symbol": "ZCHF",
+			"transfers": 172433,
+			"firstTs": 1698532559,
+			"lastTs": 1797592175,
+			"syncedAt": 1797592611
+		},
+		"peers": [
+			{
+				"address": "0x55cd2820735db56ca0965be224d71994265f8bee",
+				"label": "Clone Helper",
+				"kind": "minter"
+			},
+			{
+				"address": "0x111116056ad60f0f4fb52d60852f9acd2fafca11",
+				"label": null,
+				"kind": "wallet"
+			}
+		],
+		"days": [
+			{
+				"t": 1796428800,
+				"in": 12020.815670213746,
+				"out": 12020.815670213746,
+				"txs": 2,
+				"balance": 0,
+				"peers": [
+					{
+						"i": 0,
+						"in": 12020.815670213746,
+						"out": 0,
+						"count": 1
+					},
+					{
+						"i": 1,
+						"in": 0,
+						"out": 12020.815670213746,
+						"count": 1
+					}
+				]
+			},
+			{
+				"t": 1796860800,
+				"in": 8840.106875531717,
+				"out": 8840.106875531717,
+				"txs": 2,
+				"balance": 0,
+				"peers": [
+					{
+						"i": 0,
+						"in": 8840.106875531717,
+						"out": 0,
+						"count": 1
+					},
+					{
+						"i": 2,
+						"in": 0,
+						"out": 8840.106875531717,
+						"count": 1
+					}
+				]
+			}
+		]
+	}
+}
