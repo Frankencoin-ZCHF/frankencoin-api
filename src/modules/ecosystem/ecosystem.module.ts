@@ -1,5 +1,4 @@
 import { forwardRef, Module } from '@nestjs/common';
-import { DatabaseModule } from 'core/database/database.module';
 import { PositionsModule } from 'modules/positions/positions.module';
 import { PricesModule } from 'modules/prices/prices.module';
 import { EcosystemCoinmarketcapController } from './ecosystem.coinmarketcap.controller';
@@ -15,7 +14,7 @@ import { EcosystemStablecoinBridgeController } from './ecosystem.stablecoin-brid
 import { EcosystemStablecoinBridgeService } from './ecosystem.stablecoin-bridge.service';
 
 @Module({
-	imports: [DatabaseModule, PositionsModule, forwardRef(() => PricesModule)],
+	imports: [PositionsModule, forwardRef(() => PricesModule)],
 	controllers: [
 		EcosystemMinterController,
 		EcosystemCollateralController,

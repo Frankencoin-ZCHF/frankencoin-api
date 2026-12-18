@@ -208,7 +208,12 @@ export class PricesHistoryService implements OnModuleInit {
 	async updateHistory() {
 		const timestamp = Number(timestampStartOfDay(Date.now()));
 		await this.updateHistoryPrices({ timestamp });
-		await this.updateHistoryRatio({ timestamp });
+		try {
+			await this.updateHistoryRatio({ timestamp });
+		} catch (error) {
+			// an input is not loaded yet: a partial ratio must not be stored
+			this.logger.warn(`Skipping ratio history: ${error?.message ?? error}`);
+		}
 	}
 
 	async updateHistoryPrices({ timestamp }: { timestamp: number }) {
@@ -250,8 +255,14 @@ export class PricesHistoryService implements OnModuleInit {
 
 				if (price != null) {
 					updatesCnt += 1;
+					const { chainId, name, symbol, decimals } = erc;
 					pricesQuery[addr] = {
 						...oldEntry,
+						chainId,
+						address: addr,
+						name,
+						symbol,
+						decimals,
 						timestamp,
 						price: {
 							chf: price,
@@ -273,21 +284,22 @@ export class PricesHistoryService implements OnModuleInit {
 	async updateHistoryRatio({ timestamp }: { timestamp: number }) {
 		this.logger.debug('Updating History Ratio');
 
-		// without the bridges the ratio would be too low, so skip rather than store it
-		if (!this.stablecoinBridge.isLoaded()) {
-			this.logger.warn('Stablecoin bridges not loaded yet, skipping ratio history');
+		// with a missing input the ratio would be wrong, so skip rather than store it
+		const reserveInfo = this.equity.getEcosystemFpsInfo()?.reserve;
+		const loaded = this.stablecoinBridge.isLoaded() && this.frankencoin.isLoaded();
+		if (!loaded || !reserveInfo || Object.keys(this.fetchedHistory).length === 0) {
+			this.logger.warn('Inputs not loaded yet, skipping ratio history');
 			return;
 		}
 
 		const supply = this.frankencoin.getEcosystemFrankencoinInfo().token.supply;
-		const reserve = this.equity.getEcosystemFpsInfo().reserve.balance;
-		const positions = Object.values(this.positions.getPositionsOpen().map);
+		const reserve = reserveInfo.balance;
+		const positions = this.positions.getOpenPositions();
 
 		const positionData = positions.map((p) => {
-			const key = normalizeAddress(p.collateral);
 			return {
 				minted: formatFloat(BigInt(p.minted), 18),
-				marketPrice: this.fetchedHistory[key].price?.chf || 0,
+				marketPrice: this.fetchedHistory[p.collateral]?.price?.chf || 0,
 				liqPrice: formatFloat(BigInt(p.price), 36 - p.collateralDecimals),
 			};
 		});
@@ -303,7 +315,7 @@ export class PricesHistoryService implements OnModuleInit {
 		// `supply` above is the cross-chain total (sum over all chains in getEcosystemFrankencoinInfo), so the Optimism
 		// amplifier's debt is in the denominator and its backing belongs in the numerator: include both amplifiers.
 		// minted x marketPrice / liqPrice contributes exactly poolValueZchf.
-		const amplifiers = this.amplifier.getList().list.map((a) => ({
+		const amplifiers = (await this.amplifier.getAmplifiers()).map((a) => ({
 			minted: formatFloat(BigInt(a.totalBorrowed), 18),
 			marketPrice: a.avgCollRatio, // poolValue per 1 ZCHF of amplifier debt
 			liqPrice: 1,

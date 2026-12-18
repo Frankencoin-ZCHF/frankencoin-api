@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import {
 	ApiOwnerValueLocked,
 	ApiPriceERC20,
@@ -15,26 +15,29 @@ import {
 	PriceSource,
 } from './prices.types';
 import { PositionsService } from 'modules/positions/positions.service';
+import { lastUpdateOfYear } from 'modules/positions/positions.views';
 import { COINGECKO_CLIENT, CONFIG } from 'app.config';
 import { Address, parseUnits } from 'viem';
 import { EcosystemFpsService } from 'modules/ecosystem/ecosystem.fps.service';
 import { ADDRESS, ChainMain, SupportedChain } from '@frankencoin/zchf';
 import { PrismaService } from 'core/database/prisma.service';
+import { IndexerStore } from 'core/indexer/indexer.store';
 import { mainnet } from 'viem/chains';
 import { getEndOfYearPrice } from './yearly.service';
 import { PriceHistoryQueryObjectArray } from '../../../exports';
+import { Cron, CronExpression, Interval } from '@nestjs/schedule';
+import { ContractBlacklist, ContractWhitelist } from './prices.mgm';
+import { getChain } from 'utils/func-helper';
+import { normalizeAddress } from 'utils/format';
+
+const UPDATE_MS = 60_000;
 
 interface IHistoryService {
 	getHistory(): PriceHistoryQueryObjectArray;
 }
-import { Cron, CronExpression } from '@nestjs/schedule';
-import { ContractBlacklist, ContractWhitelist } from './prices.mgm';
-import { getChain } from 'utils/func-helper';
-import { normalizeAddress } from 'utils/format';
-import { TtlCache } from 'utils/ttl-cache';
 
 @Injectable()
-export class PricesService {
+export class PricesService implements OnModuleInit {
 	private readonly logger = new Logger(this.constructor.name);
 
 	private fetchedPrices: PriceQueryObjectArray = {};
@@ -43,7 +46,9 @@ export class PricesService {
 		'frankencoin-shares': { prices: [], market_caps: [], total_volumes: [] },
 	};
 	private historyService: IHistoryService | null = null;
-	private ownerValueLockedCache = new TtlCache<ApiOwnerValueLocked>(1 * 60 * 1000);
+	private restored: Promise<void>;
+	private updating = false;
+	private updatedOnce = false;
 
 	registerHistoryService(service: IHistoryService) {
 		this.historyService = service;
@@ -52,10 +57,17 @@ export class PricesService {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly positionsService: PositionsService,
-		private readonly fps: EcosystemFpsService
-	) {
-		this.readBackupPriceQuery();
-		this.updateMarketChart();
+		private readonly fps: EcosystemFpsService,
+		private readonly store: IndexerStore
+	) {}
+
+	onModuleInit() {
+		this.restored = this.readBackupPriceQuery();
+		void this.updateMarketChart();
+		// fetch prices as soon as the collaterals are known, later the interval does it
+		this.store.onChange(() => {
+			if (!this.updatedOnce) void this.updatePrices();
+		});
 	}
 
 	async readBackupPriceQuery() {
@@ -70,7 +82,8 @@ export class PricesService {
 					await this.prisma.priceCache.delete({ where: { address: entry.address } });
 					continue;
 				}
-				prices[entry.address] = entry.data as any;
+				const address = normalizeAddress(entry.address);
+				prices[address] = { ...(entry.data as any), address };
 			}
 			this.fetchedPrices = { ...prices };
 			this.logger.log(`PriceQueryObject state restored from database (${Object.keys(prices).length} entries)`);
@@ -102,35 +115,33 @@ export class PricesService {
 	}
 
 	getMint(): ApiPriceERC20 {
-		const p = Object.values(this.positionsService.getPositionsList().list)[0];
-		if (!p) return null;
 		return {
 			chainId: ChainMain.mainnet.id,
-			address: p.zchf,
-			name: p.zchfName,
-			symbol: p.zchfSymbol,
-			decimals: p.zchfDecimals,
+			address: normalizeAddress(ADDRESS[mainnet.id].frankencoin),
+			name: 'Frankencoin',
+			symbol: 'ZCHF',
+			decimals: 18,
 		};
 	}
 
 	getFps(): ApiPriceERC20 {
 		return {
 			chainId: ChainMain.mainnet.id,
-			address: ADDRESS[mainnet.id].equity,
+			address: normalizeAddress(ADDRESS[mainnet.id].equity),
 			name: 'Frankencoin Pool Share',
 			symbol: 'FPS',
 			decimals: 18,
 		};
 	}
 
+	/** Collaterals of open positions and the whitelisted tokens, keyed by address */
 	getCollateral(): ApiPriceERC20Mapping {
-		const pos = Object.values(this.positionsService.getPositionsOpen().map);
 		const c: ERC20InfoObjectArray = {};
 
-		for (const p of pos) {
-			if (ContractBlacklist.includes(normalizeAddress(p.collateral))) continue;
-			c[normalizeAddress(p.collateral)] = {
-				chainId: ChainMain.mainnet.id,
+		for (const p of this.positionsService.getOpenPositions()) {
+			if (ContractBlacklist.includes(p.collateral)) continue;
+			c[p.collateral] = {
+				chainId: p.chainId as ERC20Info['chainId'],
 				address: p.collateral,
 				name: p.collateralName,
 				symbol: p.collateralSymbol,
@@ -139,7 +150,8 @@ export class PricesService {
 		}
 
 		for (const i of ContractWhitelist) {
-			c[normalizeAddress(i.address)] = i;
+			const address = normalizeAddress(i.address);
+			c[address] = { ...i, address };
 		}
 
 		return c;
@@ -319,67 +331,55 @@ export class PricesService {
 		return null;
 	}
 
-	async getOwnerValueLocked(owner: Address): Promise<ApiOwnerValueLocked> {
-		return this.ownerValueLockedCache.getOrCompute(normalizeAddress(owner), () => this.fetchOwnerValueLocked(owner));
-	}
+	/** Market value in CHF of the collateral an owner had at the end of each year, current year at today's price */
+	getOwnerValueLocked(owner: Address): ApiOwnerValueLocked {
+		const currentYear = new Date().getUTCFullYear();
 
-	private async fetchOwnerValueLocked(owner: Address): Promise<ApiOwnerValueLocked> {
-		owner = normalizeAddress(owner);
-		const history = await this.positionsService.getOwnerHistory(owner);
-
-		const years = Object.keys(history).map((i) => Number(i));
-
-		const yearlyValue: {
-			[key: number]: string;
-		} = {};
-
-		for (const y of years) {
-			const positions = history[y];
-
+		return this.positionsService.getOwnerHistory(owner).map(({ year, positions }) => {
 			let value = 0n;
-			for (const pos of positions) {
-				const updates = this.positionsService.getMintingUpdatesMapping().map[normalizeAddress(pos)] || [];
-				const itemsUntil = updates.filter((i) => i.created * 1000 < new Date(String(y + 1)).getTime());
-				const selected = itemsUntil.at(0);
-				if (selected != undefined) {
-					const isCurrentYear = new Date().getFullYear() == y;
-					const c = normalizeAddress(selected.collateral);
-					const d = selected.collateralDecimals;
-					const s = BigInt(selected.size);
+			for (const { chainId, position } of positions) {
+				const update = lastUpdateOfYear(this.positionsService.getPositionMintingUpdates(chainId, position), year);
+				if (!update || BigInt(update.size) === 0n) continue;
 
-					let p = 0n;
-
-					if (isCurrentYear) {
-						const priceCurrent = parseUnits(String(this.fetchedPrices[c].price.chf), 18);
-						p = priceCurrent;
-					} else {
-						const priceHistory = getEndOfYearPrice({
-							year: y,
-							contract: selected.collateral,
-							history: this.historyService?.getHistory(),
-						});
-						p = priceHistory;
-					}
-
-					const v = (s * p) / BigInt(10 ** d);
-					value += v;
+				let price: bigint;
+				if (year === currentYear) {
+					// blacklisted collaterals are never priced
+					if (ContractBlacklist.includes(update.collateral)) continue;
+					const chf = this.fetchedPrices[update.collateral]?.price?.chf;
+					if (chf === undefined) throw new ServiceUnavailableException(`no price for ${update.collateralSymbol} yet`);
+					price = parseUnits(String(chf), 18);
+				} else {
+					price = getEndOfYearPrice({ year, contract: update.collateral, history: this.historyService?.getHistory() });
 				}
+
+				value += (BigInt(update.size) * price) / 10n ** BigInt(update.collateralDecimals);
 			}
 
-			yearlyValue[y] = String(value);
-		}
-
-		return yearlyValue;
+			return { year, value: value.toString() };
+		});
 	}
 
+	@Interval(UPDATE_MS)
 	async updatePrices() {
+		if (this.updating || !this.positionsService.isLoaded()) return;
+		this.updating = true;
+		try {
+			await this.restored;
+			await this.fetchPrices();
+			this.updatedOnce = true;
+		} catch (error) {
+			this.logger.error(`Updating prices failed: ${error?.message ?? error}`);
+		} finally {
+			this.updating = false;
+		}
+	}
+
+	private async fetchPrices() {
 		this.logger.debug('Updating Prices');
 
 		const fps = this.getFps();
 		const m = this.getMint();
 		const c = Object.values(this.getCollateral());
-
-		if (!m || c.length == 0) return;
 		const a = [fps, m, ...c];
 
 		const pricesQuery: PriceQueryObjectArray = {};
@@ -443,10 +443,10 @@ export class PricesService {
 
 		// make chf conversion available
 		const frankencoin = normalizeAddress(ADDRESS[mainnet.id].frankencoin);
-		const zchfPrice = this.fetchedPrices[frankencoin].price.usd;
+		const zchfPrice = this.fetchedPrices[frankencoin]?.price?.usd;
 		for (const addr of Object.keys(this.fetchedPrices)) {
 			// break out if zchf price is not available
-			if (zchfPrice == undefined) break;
+			if (!zchfPrice) break;
 
 			// static conversion for CHFAU, since no price feeds are available
 			if (normalizeAddress(addr) == normalizeAddress(ADDRESS[mainnet.id].chfauToken)) {

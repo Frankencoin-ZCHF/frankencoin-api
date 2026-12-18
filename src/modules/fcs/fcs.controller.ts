@@ -61,7 +61,7 @@ export class FcsController {
 			},
 		},
 	})
-	getDiscount(): ApiFcsDiscount {
+	getDiscount(): Promise<ApiFcsDiscount> {
 		return this.fcs.getFcsDiscount();
 	}
 
@@ -69,7 +69,7 @@ export class FcsController {
 	@ApiOperation({
 		summary: 'Get FCS redemption fees per day',
 		description:
-			'Returns: ApiFcsFees, the daily sum of the redemption fee (in ZCHF) that FCS pays into the Equity contract on every redemption, ' +
+			'Daily sum of the redemption fee (ZCHF in wei) that FCS pays into the Equity contract on every redemption, ' +
 			'plus the total over all days. A day only appears if at least one redemption paid a non-zero fee.',
 	})
 	@ApiResponse({
@@ -78,9 +78,8 @@ export class FcsController {
 		schema: {
 			type: 'ApiFcsFees',
 			example: {
-				num: 1,
-				total: 12.5,
-				days: [{ date: '2026-10-08', timestamp: 1791417600, amount: 12.5, count: 3 }],
+				total: '12500000000000000000',
+				days: [{ date: '2026-10-08', timestamp: 1791417600, amount: '12500000000000000000', count: 3 }],
 			},
 		},
 	})

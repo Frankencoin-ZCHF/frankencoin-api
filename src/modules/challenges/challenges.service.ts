@@ -1,400 +1,112 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { gql } from '@apollo/client/core';
-import { PONDER_CLIENT, VIEM_CONFIG } from 'app.config';
-import {
-	ApiBidsBidders,
-	ApiBidsChallenges,
-	ApiBidsListing,
-	ApiBidsMapping,
-	ApiBidsPositions,
-	ApiChallengesChallengers,
-	ApiChallengesListing,
-	ApiChallengesMapping,
-	ApiChallengesPositions,
-	ApiChallengesPrices,
-	BidsBidderMapping,
-	BidsChallengesMapping,
-	BidsId,
-	BidsPositionsMapping,
-	BidsQueryItem,
-	BidsQueryItemMapping,
-	ChallengesChallengersMapping,
-	ChallengesId,
-	ChallengesPositionsMapping,
-	ChallengesPricesMapping,
-	ChallengesQueryItem,
-	ChallengesQueryItemMapping,
-	ChallengesQueryStatus,
-} from './challenges.types';
-import { Address } from 'viem';
+import { Injectable } from '@nestjs/common';
+import { Hash } from 'viem';
+import { IndexerStore } from 'core/indexer/indexer.store';
 import { normalizeAddress } from 'utils/format';
-import { ADDRESS, MintingHubV1ABI, MintingHubV2ABI } from '@frankencoin/zchf';
-import { mainnet } from 'viem/chains';
+import { Paginated } from 'modules/positions/positions.types';
+import { paginate } from 'modules/positions/positions.utils';
+import { auctionState } from './challenges.auction';
+import { BidFilter, BidQuery, BidType, ChallengeFilter, ChallengeQuery, ChallengeStatus } from './challenges.types';
 
 @Injectable()
 export class ChallengesService {
-	private readonly logger = new Logger(this.constructor.name);
-	private fetchedChallengesMapping: ChallengesQueryItemMapping = {};
-	private fetchedBidsMapping: BidsQueryItemMapping = {};
-	private fetchedPrices: ChallengesPricesMapping = {};
+	constructor(private readonly store: IndexerStore) {}
 
-	constructor() {}
+	/** Newest first. Phase and price of active challenges are those of this moment. */
+	getChallenges(filter: ChallengeFilter = {}): ChallengeQuery[] {
+		const { chainId, position, challenger, status } = filter;
+		const expirations = this.store.derive(
+			'challenges.expirations',
+			['positions'],
+			() => new Map(this.store.rows('positions').map((p) => [`${p.chainId}:${normalizeAddress(p.position)}`, Number(p.expiration)]))
+		);
+		const now = Math.floor(Date.now() / 1000);
 
-	getChallenges(): ApiChallengesListing {
-		return {
-			num: Object.keys(this.fetchedChallengesMapping).length,
-			list: Object.values(this.fetchedChallengesMapping),
-		};
+		return this.store
+			.rows('challenges')
+			.filter(
+				(c) =>
+					(chainId === undefined || c.chainId === chainId) &&
+					(!position || normalizeAddress(c.position) === normalizeAddress(position)) &&
+					(!challenger || normalizeAddress(c.challenger) === normalizeAddress(challenger)) &&
+					(!status || c.status === status)
+			)
+			.map((c): ChallengeQuery => {
+				const expiration = expirations.get(`${c.chainId}:${normalizeAddress(c.position)}`);
+				// without its position the first phase of a V1 challenge is unknown
+				const known = c.version !== 1 || expiration !== undefined;
+				const state =
+					c.status === 'Active' && known
+						? auctionState(
+								{
+									version: c.version,
+									start: Number(c.start),
+									period: Number(c.duration),
+									expiration,
+									liqPrice: BigInt(c.liqPrice),
+								},
+								now
+							)
+						: undefined;
+
+				return {
+					chainId: c.chainId,
+					position: normalizeAddress(c.position),
+					number: Number(c.number),
+					version: c.version as 1 | 2,
+					txHash: c.txHash as Hash,
+					challenger: normalizeAddress(c.challenger),
+					start: Number(c.start),
+					created: Number(c.created),
+					duration: Number(c.duration),
+					size: c.size,
+					liqPrice: c.liqPrice,
+					bids: Number(c.bids),
+					filledSize: c.filledSize,
+					acquiredCollateral: c.acquiredCollateral,
+					status: c.status as ChallengeStatus,
+					phase: state?.phase ?? null,
+					currentPrice: state ? state.price.toString() : null,
+				};
+			})
+			.sort((a, b) => b.created - a.created || b.number - a.number);
 	}
 
-	getChallengesMapping(): ApiChallengesMapping {
-		const c = this.fetchedChallengesMapping;
-		return {
-			num: Object.keys(c).length,
-			challenges: Object.keys(c) as ChallengesId[],
-			map: c,
-		};
+	/** Newest first */
+	private bids(): BidQuery[] {
+		return this.store.derive('challenges.bids', ['challengeBids'], () =>
+			this.store
+				.rows('challengeBids')
+				.map(
+					(b): BidQuery => ({
+						chainId: b.chainId,
+						position: normalizeAddress(b.position),
+						number: Number(b.number),
+						numberBid: Number(b.numberBid),
+						version: b.version as 1 | 2,
+						txHash: b.txHash as Hash,
+						bidder: normalizeAddress(b.bidder),
+						created: Number(b.created),
+						bidType: b.bidType as BidType,
+						bid: b.bid,
+						price: b.price,
+						filledSize: b.filledSize,
+						acquiredCollateral: b.acquiredCollateral,
+						challengeSize: b.challengeSize,
+					})
+				)
+				.sort((a, b) => b.created - a.created || b.number - a.number || b.numberBid - a.numberBid)
+		);
 	}
 
-	getChallengersMapping(): ApiChallengesChallengers {
-		const challengersMapping: ChallengesChallengersMapping = {};
-		for (const challenge of Object.values(this.fetchedChallengesMapping)) {
-			if (!challengersMapping[normalizeAddress(challenge.challenger)]) {
-				challengersMapping[normalizeAddress(challenge.challenger)] = [];
-			}
-			challengersMapping[normalizeAddress(challenge.challenger)].push(challenge);
-		}
-
-		return {
-			num: Object.keys(challengersMapping).length,
-			challengers: Object.keys(challengersMapping) as Address[],
-			map: challengersMapping,
-		};
-	}
-
-	getChallengesPositions(): ApiChallengesPositions {
-		const positionsMapping: ChallengesPositionsMapping = {};
-		for (const challenge of Object.values(this.fetchedChallengesMapping)) {
-			if (!positionsMapping[normalizeAddress(challenge.position)]) {
-				positionsMapping[normalizeAddress(challenge.position)] = [];
-			}
-			positionsMapping[normalizeAddress(challenge.position)].push(challenge);
-		}
-
-		return {
-			num: Object.keys(positionsMapping).length,
-			positions: Object.keys(positionsMapping) as Address[],
-			map: positionsMapping,
-		};
-	}
-
-	// challenges prices
-	getChallengesPrices(): ApiChallengesPrices {
-		const pr = this.fetchedPrices;
-		return {
-			num: Object.keys(pr).length,
-			ids: Object.keys(pr) as ChallengesId[],
-			map: pr,
-		};
-	}
-
-	// --------------------------------------------------------------------------
-	// --------------------------------------------------------------------------
-	// --------------------------------------------------------------------------
-	getBids(): ApiBidsListing {
-		return {
-			num: Object.values(this.fetchedBidsMapping).length,
-			list: Object.values(this.fetchedBidsMapping),
-		};
-	}
-
-	getBidsMapping(): ApiBidsMapping {
-		const b = this.fetchedBidsMapping;
-		return {
-			num: Object.keys(b).length,
-			bidIds: Object.keys(b) as BidsId[],
-			map: b,
-		};
-	}
-
-	// bids/bidders
-	getBidsBiddersMapping(): ApiBidsBidders {
-		const biddersMapping: BidsBidderMapping = {};
-		for (const bid of Object.values(this.fetchedBidsMapping)) {
-			if (!biddersMapping[normalizeAddress(bid.bidder)]) {
-				biddersMapping[normalizeAddress(bid.bidder)] = [];
-			}
-			biddersMapping[normalizeAddress(bid.bidder)].push(bid);
-		}
-
-		return {
-			num: Object.keys(biddersMapping).length,
-			bidders: Object.keys(biddersMapping) as Address[],
-			map: biddersMapping,
-		};
-	}
-
-	// bids/challenges
-	getBidsChallengesMapping(): ApiBidsChallenges {
-		const bidChallengesMapping: BidsChallengesMapping = {};
-		for (const bid of Object.values(this.fetchedBidsMapping)) {
-			const challengeId = `${normalizeAddress(bid.position)}-challenge-${bid.number}`;
-			if (!bidChallengesMapping[challengeId]) {
-				bidChallengesMapping[challengeId] = [];
-			}
-			bidChallengesMapping[challengeId].push(bid);
-		}
-
-		return {
-			num: Object.keys(bidChallengesMapping).length,
-			challenges: Object.keys(bidChallengesMapping) as Address[],
-			map: bidChallengesMapping,
-		};
-	}
-
-	// bids/positions
-	getBidsPositionsMapping(): ApiBidsPositions {
-		const bidPositionsMapping: BidsPositionsMapping = {};
-		for (const bid of Object.values(this.fetchedBidsMapping)) {
-			const key = normalizeAddress(bid.position);
-			if (!bidPositionsMapping[key]) {
-				bidPositionsMapping[key] = [];
-			}
-			bidPositionsMapping[key].push(bid);
-		}
-
-		return {
-			num: Object.keys(bidPositionsMapping).length,
-			positions: Object.keys(bidPositionsMapping) as Address[],
-			map: bidPositionsMapping,
-		};
-	}
-
-	// --------------------------------------------------------------------------
-	// --------------------------------------------------------------------------
-	// --------------------------------------------------------------------------
-	async updateChallengesPrices() {
-		this.logger.debug('Updating ChallengesPrices');
-		const active = this.getChallenges().list.filter((c: ChallengesQueryItem) => c.status === ChallengesQueryStatus.Active);
-
-		// mapping active challenge -> prices
-		const challengesPrices: ChallengesPricesMapping = {};
-		const id = mainnet.id;
-		for (const c of active) {
-			const price = await VIEM_CONFIG[mainnet.id].readContract({
-				abi: c.version === 1 ? MintingHubV1ABI : MintingHubV2ABI,
-				address: c.version === 1 ? ADDRESS[id].mintingHubV1 : ADDRESS[id].mintingHubV2,
-				functionName: 'price',
-				args: [parseInt(c.number.toString())],
-			});
-
-			challengesPrices[c.id] = price.toString();
-		}
-
-		// update
-		this.fetchedPrices = challengesPrices;
-	}
-
-	// --------------------------------------------------------------------------
-	async updateChallengeV1s() {
-		this.logger.debug('Updating Challenges V1');
-		const challenges = await PONDER_CLIENT.query<{
-			mintingHubV1ChallengeV1s: {
-				items: ChallengesQueryItem[];
-			};
-		}>({
-			fetchPolicy: 'no-cache',
-			query: gql`
-				query {
-					mintingHubV1ChallengeV1s(orderBy: "status", orderDirection: "asc", limit: 1000) {
-						items {
-							position
-							number
-							txHash
-							challenger
-							start
-							created
-							duration
-							size
-							liqPrice
-							bids
-							filledSize
-							acquiredCollateral
-							status
-						}
-					}
-				}
-			`,
-		});
-
-		if (!challenges.data || !challenges?.data?.mintingHubV1ChallengeV1s?.items?.length) {
-			this.logger.warn('No Challenge V1 found.');
-			return;
-		}
-
-		// mapping
-		const list = challenges.data.mintingHubV1ChallengeV1s.items as ChallengesQueryItem[];
-
-		const mapped: ChallengesQueryItemMapping = {};
-		for (const i of list) {
-			const key = `${normalizeAddress(i.position)}-challenge-${i.number}`;
-			mapped[key] = i;
-			mapped[key].version = 1;
-			mapped[key].id = key;
-		}
-
-		// upsert
-		this.fetchedChallengesMapping = { ...this.fetchedChallengesMapping, ...mapped };
-	}
-
-	// --------------------------------------------------------------------------
-	async updateBidV1s() {
-		this.logger.debug('Updating Bids V1');
-		const bids = await PONDER_CLIENT.query<{
-			mintingHubV1ChallengeBidV1s: {
-				items: BidsQueryItem[];
-			};
-		}>({
-			fetchPolicy: 'no-cache',
-			query: gql`
-				query {
-					mintingHubV1ChallengeBidV1s(orderBy: "created", orderDirection: "desc", limit: 1000) {
-						items {
-							position
-							number
-							numberBid
-							txHash
-							bidder
-							created
-							bidType
-							bid
-							price
-							filledSize
-							acquiredCollateral
-							challengeSize
-						}
-					}
-				}
-			`,
-		});
-
-		if (!bids.data || !bids.data?.mintingHubV1ChallengeBidV1s?.items?.length) {
-			this.logger.warn('No Bids V1 found.');
-			return;
-		}
-
-		// mapping
-		const list = bids.data.mintingHubV1ChallengeBidV1s.items as BidsQueryItem[];
-		const mapped: BidsQueryItemMapping = {};
-		for (const i of list) {
-			const key = `${normalizeAddress(i.position)}-challenge-${i.number}-bid-${i.numberBid}`;
-			mapped[key] = i;
-			mapped[key].version = 1;
-			mapped[key].id = key;
-		}
-
-		// upsert
-		this.fetchedBidsMapping = { ...this.fetchedBidsMapping, ...mapped };
-	}
-
-	// --------------------------------------------------------------------------
-	async updateChallengeV2s() {
-		this.logger.debug('Updating Challenges V2');
-		const challenges = await PONDER_CLIENT.query<{
-			mintingHubV2ChallengeV2s: {
-				items: ChallengesQueryItem[];
-			};
-		}>({
-			fetchPolicy: 'no-cache',
-			query: gql`
-				query {
-					mintingHubV2ChallengeV2s(orderBy: "status", orderDirection: "asc", limit: 1000) {
-						items {
-							position
-							number
-							txHash
-							challenger
-							start
-							created
-							duration
-							size
-							liqPrice
-							bids
-							filledSize
-							acquiredCollateral
-							status
-						}
-					}
-				}
-			`,
-		});
-
-		if (!challenges.data || !challenges?.data?.mintingHubV2ChallengeV2s?.items?.length) {
-			this.logger.warn('No Challenge V2 found.');
-			return;
-		}
-
-		// mapping
-		const list = challenges.data.mintingHubV2ChallengeV2s.items as ChallengesQueryItem[];
-		const mapped: ChallengesQueryItemMapping = {};
-		for (const i of list) {
-			const key = `${normalizeAddress(i.position)}-challenge-${i.number}`;
-			mapped[key] = i;
-			mapped[key].version = 2;
-			mapped[key].id = key;
-		}
-
-		// upsert
-		this.fetchedChallengesMapping = { ...this.fetchedChallengesMapping, ...mapped };
-	}
-
-	// --------------------------------------------------------------------------
-	async updateBidV2s() {
-		this.logger.debug('Updating Bids V2');
-		const bids = await PONDER_CLIENT.query<{
-			mintingHubV2ChallengeBidV2s: {
-				items: BidsQueryItem[];
-			};
-		}>({
-			fetchPolicy: 'no-cache',
-			query: gql`
-				query {
-					mintingHubV2ChallengeBidV2s(orderBy: "created", orderDirection: "desc", limit: 1000) {
-						items {
-							position
-							number
-							numberBid
-							txHash
-							bidder
-							created
-							bidType
-							bid
-							price
-							filledSize
-							acquiredCollateral
-							challengeSize
-						}
-					}
-				}
-			`,
-		});
-
-		if (!bids.data || !bids.data?.mintingHubV2ChallengeBidV2s?.items?.length) {
-			this.logger.warn('No Bids V2 found.');
-			return;
-		}
-
-		// mapping
-		const list = bids.data.mintingHubV2ChallengeBidV2s.items as BidsQueryItem[];
-		const mapped: BidsQueryItemMapping = {};
-		for (const i of list) {
-			const key = `${normalizeAddress(i.position)}-challenge-${i.number}-bid-${i.numberBid}`;
-			mapped[key] = i;
-			mapped[key].version = 2;
-			mapped[key].id = key;
-		}
-
-		// upsert
-		this.fetchedBidsMapping = { ...this.fetchedBidsMapping, ...mapped };
+	getBids(filter: BidFilter = {}, limit?: number, after?: string): Paginated<BidQuery> {
+		const { chainId, position, number, bidder } = filter;
+		const items = this.bids().filter(
+			(b) =>
+				(chainId === undefined || b.chainId === chainId) &&
+				(!position || b.position === normalizeAddress(position)) &&
+				(number === undefined || b.number === number) &&
+				(!bidder || b.bidder === normalizeAddress(bidder))
+		);
+		return paginate(items, (b) => `${b.chainId}:${b.position}:${b.number}:${b.numberBid}`, limit, after);
 	}
 }

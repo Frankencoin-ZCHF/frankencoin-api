@@ -1,324 +1,199 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { gql } from '@apollo/client/core';
-import { AmplifiedPositionABI, ChainId, UniswapV3PoolABI } from '@frankencoin/zchf';
-import { Address, erc20Abi, getAddress } from 'viem';
-import { mainnet, optimism } from 'viem/chains';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { AmplifiedPositionABI, UniswapV3PoolABI } from '@frankencoin/zchf';
+import { Address, erc20Abi } from 'viem';
 import { VIEM_CONFIG } from 'app.config';
-import { DataSourceManagerService } from 'core/data-source/data-source.manager.service';
+import { IndexerStore } from 'core/indexer/indexer.store';
+import { AmplifierPositionRow, AmplifierStatusRow } from 'core/indexer/indexer.types';
+import { compareNewestFirst, LogKey, pageNewestFirst } from 'modules/transfer/transfer.cursor';
 import { formatFloat, normalizeAddress } from 'utils/format';
+import { TtlCache } from 'utils/ttl-cache';
 import { positionAmounts, sqrtPriceFromX96, usdPerZchf } from './amplifier.math';
-import {
-	AmplifierActivityObjectArray,
-	AmplifierActivityPonder,
-	AmplifierActivityQuery,
-	AmplifierPositionPonder,
-	AmplifierPositionQuery,
-	AmplifierPositionsObjectArray,
-	AmplifierQuery,
-	AmplifierQueryObjectArray,
-	AmplifierStatusPonder,
-	ApiAmplifierActivity,
-	ApiAmplifierListing,
-	ApiAmplifierPositions,
-} from './amplifier.types';
-
-// Chains with a production UniswapAmplifier deployment
-export const AMPLIFIER_CHAIN_IDS: ChainId[] = [mainnet.id, optimism.id];
+import { AmplifierFilter, AmplifierPositionQuery, AmplifierQuery, ApiAmplifierActivity } from './amplifier.types';
 
 // Expired test amplifier on mainnet. It is not indexed, but never surface it even if an indexer carries it.
-const EXCLUDED_AMPLIFIERS = new Set<Address>([normalizeAddress('0x560E4889e01f41612133Af0a363dD686534c2dA7')]);
+const EXCLUDED_AMPLIFIERS = new Set<string>([normalizeAddress('0x560E4889e01f41612133Af0a363dD686534c2dA7')]);
 
-export const AMPLIFIER_ACTIVITY_DEFAULT_LIMIT = 50;
-export const AMPLIFIER_ACTIVITY_MAX_LIMIT = 500;
+const LIVE_TTL_MS = 60 * 1000;
 
 type UsdTokenInfo = { symbol: string; decimals: number };
+type PoolPrice = { sqrtPrice: number; asOf: number };
+type ValuedPosition = AmplifierPositionQuery & { amplifier: string };
 
-type AmplifierChainData = {
-	amplifierStatuss: { items: AmplifierStatusPonder[] };
-	amplifierPositions: { items: AmplifierPositionPonder[] };
-	amplifierActivitys: { items: AmplifierActivityPonder[] };
-};
-
-// Ponder caps `limit` at 1000. Positions/activity per chain are far below that; if that ever changes,
-// switch to cursor pagination (`after`) here.
-const AMPLIFIER_CHAIN_QUERY = gql`
-	query ($chainId: Int!) {
-		amplifierStatuss(where: { chainId: $chainId }, limit: 100) {
-			items {
-				chainId
-				address
-				pool
-				usd
-				zchf
-				zchfIsToken0
-				expiration
-				limit
-				priceAnchorX96
-				totalBorrowed
-				positionCount
-				created
-				updated
-			}
-		}
-		amplifierPositions(where: { chainId: $chainId }, orderBy: "created", orderDirection: "desc", limit: 1000) {
-			items {
-				chainId
-				position
-				amplifier
-				owner
-				tickLow
-				tickHigh
-				liquidity
-				borrowed
-				created
-				updated
-			}
-		}
-		amplifierActivitys(where: { chainId: $chainId }, orderBy: "created", orderDirection: "desc", limit: 1000) {
-			items {
-				chainId
-				txHash
-				count
-				amplifier
-				position
-				kind
-				liquidity
-				token0
-				token1
-				zchf
-				totalBorrowed
-				sender
-				created
-				blockheight
-			}
-		}
-	}
-`;
-
+/** Registry and debt come from the indexer, the value of the Uniswap positions is read on request. */
 @Injectable()
 export class AmplifierService {
 	private readonly logger = new Logger(this.constructor.name);
-	// all maps are keyed by the lowercase amplifier address
-	private fetchedAmplifiers: AmplifierQueryObjectArray = {};
-	private fetchedPositions: AmplifierPositionsObjectArray = {};
-	private fetchedActivity: AmplifierActivityObjectArray = {};
-	// usd token metadata, keyed by `${chainId}-${usd}`, read once per amplifier and cached
-	private usdTokenInfo: Record<string, UsdTokenInfo> = {};
+	private readonly priceCache = new TtlCache<PoolPrice>(LIVE_TTL_MS, { staleOnError: true });
+	private readonly liquidityCache = new TtlCache<bigint>(LIVE_TTL_MS, { staleOnError: true });
+	private readonly tokenCache = new TtlCache<UsdTokenInfo>(24 * 60 * 60 * 1000, { staleOnError: true });
 
-	constructor(private readonly dataSource: DataSourceManagerService) {}
+	constructor(private readonly store: IndexerStore) {}
 
-	getList(): ApiAmplifierListing {
-		const list = Object.values(this.fetchedAmplifiers);
-		return { num: list.length, list };
+	async getAmplifiers(): Promise<AmplifierQuery[]> {
+		const statuses = this.statuses();
+		const positions = await this.valuePositions(statuses);
+
+		return Promise.all(
+			statuses.map(async (s) => {
+				const [{ sqrtPrice, asOf }, usd] = await Promise.all([this.poolPrice(s), this.usdToken(s)]);
+				const price = usdPerZchf(sqrtPrice, s.zchfIsToken0, usd.decimals);
+				const own = positions.filter((p) => p.amplifier === s.address);
+				const zchfAmount = own.reduce((sum, p) => sum + p.zchfAmount, 0);
+				const usdAmount = own.reduce((sum, p) => sum + p.usdAmount, 0);
+				const poolValueZchf = zchfAmount + usdAmount / price;
+				const totalBorrowed = formatFloat(BigInt(s.totalBorrowed), 18);
+
+				return {
+					chainId: s.chainId,
+					address: s.address,
+					pool: s.pool,
+					zchf: s.zchf,
+					usd: s.usd,
+					usdSymbol: usd.symbol,
+					usdDecimals: usd.decimals,
+					zchfIsToken0: s.zchfIsToken0,
+					expiration: Number(s.expiration),
+					limit: s.limit,
+					totalBorrowed: s.totalBorrowed,
+					positionCount: s.positionCount,
+					zchfAmount,
+					usdAmount,
+					usdPerZchf: price,
+					poolValueZchf,
+					avgCollRatio: totalBorrowed > 0 ? poolValueZchf / totalBorrowed : 0,
+					asOf,
+				};
+			})
+		);
 	}
 
-	getAmplifier(amplifier: Address): AmplifierQuery | undefined {
-		return this.fetchedAmplifiers[normalizeAddress(amplifier)];
+	/** newest first */
+	async getPositions({ amplifier, chainId, owner }: AmplifierFilter = {}): Promise<AmplifierPositionQuery[]> {
+		const statuses = this.statuses().filter(
+			(s) => (amplifier === undefined || s.address === amplifier) && (chainId === undefined || s.chainId === chainId)
+		);
+		const positions = await this.valuePositions(statuses);
+		return positions.filter((p) => owner === undefined || p.owner === owner);
 	}
 
-	getPositions(amplifier: Address): ApiAmplifierPositions {
-		const list = this.fetchedPositions[normalizeAddress(amplifier)] ?? [];
-		return { num: list.length, list };
-	}
+	/** Mint and Burn log, newest first */
+	getActivity({ amplifier, chainId, position }: AmplifierFilter, limit: number, after?: LogKey): ApiAmplifierActivity {
+		const activity = this.store.derive('amplifier.activity', ['amplifierActivitys'], () =>
+			this.store
+				.rows('amplifierActivitys')
+				.filter((a) => !EXCLUDED_AMPLIFIERS.has(a.amplifier))
+				.map((a) => ({
+					...a,
+					kind: a.kind as 'Mint' | 'Burn',
+					count: Number(a.count),
+					created: Number(a.created),
+					blockheight: Number(a.blockheight),
+				}))
+				.sort(compareNewestFirst)
+		);
 
-	getActivity(amplifier: Address, limit: number = AMPLIFIER_ACTIVITY_DEFAULT_LIMIT, offset: number = 0): ApiAmplifierActivity {
-		const all = this.fetchedActivity[normalizeAddress(amplifier)] ?? [];
-		const list = all.slice(offset, offset + limit);
-		return { num: list.length, total: all.length, list };
-	}
-
-	async updateAmplifiers() {
-		this.logger.debug('Updating Amplifiers');
-
-		const results = await Promise.allSettled(AMPLIFIER_CHAIN_IDS.map((chainId) => this.updateChain(chainId)));
-		results.forEach((r, idx) => {
-			if (r.status === 'rejected') {
-				// keep the previous state of this chain, the next run will retry
-				this.logger.error(`Amplifier update failed for chain ${AMPLIFIER_CHAIN_IDS[idx]}`, r.reason);
-			}
+		return pageNewestFirst(activity, {
+			limit,
+			after,
+			filter: (a) =>
+				(amplifier === undefined || a.amplifier === amplifier) &&
+				(chainId === undefined || a.chainId === chainId) &&
+				(position === undefined || a.position === position),
 		});
 	}
 
-	private async updateChain(chainId: ChainId) {
-		const data = await this.dataSource.queryWithFailover<AmplifierChainData>({
-			query: AMPLIFIER_CHAIN_QUERY,
-			variables: { chainId },
-		});
+	private statuses(): AmplifierStatusRow[] {
+		return this.store
+			.rows('amplifierStatuss')
+			.filter((s) => !EXCLUDED_AMPLIFIERS.has(s.address))
+			.sort((a, b) => a.chainId - b.chainId || a.address.localeCompare(b.address));
+	}
 
-		if (!data?.amplifierStatuss?.items) {
-			this.logger.warn(`No amplifier data found for chain ${chainId}.`);
-			return;
-		}
+	private async valuePositions(statuses: AmplifierStatusRow[]): Promise<ValuedPosition[]> {
+		const rows = this.store.rows('amplifierPositions');
 
-		const statuses = data.amplifierStatuss.items.filter((s) => !EXCLUDED_AMPLIFIERS.has(normalizeAddress(s.address)));
-		const known = new Set(statuses.map((s) => normalizeAddress(s.address)));
-		const positionsRaw = (data.amplifierPositions?.items ?? []).filter((p) => known.has(normalizeAddress(p.amplifier)));
-		const activityRaw = (data.amplifierActivitys?.items ?? []).filter((a) => known.has(normalizeAddress(a.amplifier)));
+		const valued = await Promise.all(
+			statuses.map(async (s) => {
+				const [{ sqrtPrice }, usd] = await Promise.all([this.poolPrice(s), this.usdToken(s)]);
 
-		const client = VIEM_CONFIG[chainId];
+				return Promise.all(
+					rows
+						.filter((p) => p.chainId === s.chainId && p.amplifier === s.address)
+						.map(async (p) => {
+							const liquidity = await this.liquidity(p);
+							const { amount0, amount1 } = positionAmounts(liquidity, p.tickLow, p.tickHigh, sqrtPrice);
+							const zchfBase = s.zchfIsToken0 ? amount0 : amount1;
+							const usdBase = s.zchfIsToken0 ? amount1 : amount0;
 
-		// usd token metadata (cached after first success)
-		const usdInfoByAmplifier: Record<Address, UsdTokenInfo> = {};
-		for (const s of statuses) {
-			usdInfoByAmplifier[normalizeAddress(s.address)] = await this.getUsdTokenInfo(chainId, s.usd);
-		}
+							return {
+								chainId: p.chainId,
+								position: p.position,
+								amplifier: p.amplifier,
+								owner: p.owner,
+								tickLow: p.tickLow,
+								tickHigh: p.tickHigh,
+								liquidity: liquidity.toString(),
+								borrowed: p.borrowed,
+								created: Number(p.created),
+								zchfAmount: zchfBase / 10 ** 18,
+								usdAmount: usdBase / 10 ** usd.decimals,
+							};
+						})
+				);
+			})
+		);
 
-		// live reads: slot0() per pool, totalLiquidity() per position clone.
-		// Individual readContract calls are batched into one multicall by the transport config (see app.config.ts).
-		const pools = [...new Set(statuses.map((s) => normalizeAddress(s.pool)))];
-		const [slot0Reads, liquidityReads] = await Promise.all([
-			Promise.allSettled(pools.map((address) => client.readContract({ address, abi: UniswapV3PoolABI, functionName: 'slot0' }))),
-			Promise.allSettled(
-				positionsRaw.map((p) =>
-					client.readContract({ address: p.position, abi: AmplifiedPositionABI, functionName: 'totalLiquidity' })
-				)
-			),
-		]);
-		const asOf = Math.floor(Date.now() / 1000);
+		return valued.flat().sort((a, b) => b.created - a.created);
+	}
 
-		const sqrtPriceByPool: Record<Address, number> = {};
-		pools.forEach((pool, idx) => {
-			const r = slot0Reads[idx];
-			if (r.status !== 'fulfilled') {
-				// without the pool price nothing on this chain can be valued; keep the previous state
-				throw new Error(`slot0() read failed for pool ${pool} on chain ${chainId}: ${r.reason?.message ?? r.reason}`);
-			}
-			sqrtPriceByPool[pool] = sqrtPriceFromX96(r.value[0]);
-		});
-
-		const liquidityByPosition: Record<Address, bigint> = {};
-		positionsRaw.forEach((p, idx) => {
-			const r = liquidityReads[idx];
-			if (r.status === 'fulfilled') {
-				liquidityByPosition[normalizeAddress(p.position)] = r.value;
-			} else {
-				// fall back to the indexed running sum (may undercount donated liquidity)
-				this.logger.warn(`totalLiquidity() read failed for position ${p.position} on chain ${chainId}, using indexed value`);
-				liquidityByPosition[normalizeAddress(p.position)] = BigInt(p.liquidity);
-			}
-		});
-
-		const amplifiers: AmplifierQueryObjectArray = {};
-		const positions: AmplifierPositionsObjectArray = {};
-		const activity: AmplifierActivityObjectArray = {};
-
-		for (const s of statuses) {
-			const key = normalizeAddress(s.address);
-			const usdInfo = usdInfoByAmplifier[key];
-			const sqrtP = sqrtPriceByPool[normalizeAddress(s.pool)];
-			const price = usdPerZchf(sqrtP, s.zchfIsToken0, usdInfo.decimals);
-
-			const positionList: AmplifierPositionQuery[] = positionsRaw
-				.filter((p) => normalizeAddress(p.amplifier) === key)
-				.map((p) => {
-					const liquidity = liquidityByPosition[normalizeAddress(p.position)];
-					const { amount0, amount1 } = positionAmounts(liquidity, p.tickLow, p.tickHigh, sqrtP);
-					const zchfBase = s.zchfIsToken0 ? amount0 : amount1;
-					const usdBase = s.zchfIsToken0 ? amount1 : amount0;
-					return {
-						chainId: p.chainId,
-						position: getAddress(p.position),
-						amplifier: getAddress(p.amplifier),
-						owner: getAddress(p.owner),
-						tickLow: p.tickLow,
-						tickHigh: p.tickHigh,
-						liquidity: liquidity.toString(),
-						borrowed: p.borrowed,
-						created: parseInt(p.created),
-						zchfAmount: zchfBase / 10 ** 18,
-						usdAmount: usdBase / 10 ** usdInfo.decimals,
-					};
+	// Individual readContract calls are batched into one multicall by the transport config (see app.config.ts).
+	private async poolPrice({ chainId, pool }: AmplifierStatusRow): Promise<PoolPrice> {
+		try {
+			return await this.priceCache.getOrCompute(`${chainId}:${pool}`, async () => {
+				const slot0 = await VIEM_CONFIG[chainId].readContract({
+					address: pool as Address,
+					abi: UniswapV3PoolABI,
+					functionName: 'slot0',
 				});
-
-			const zchfAmount = positionList.reduce((a, p) => a + p.zchfAmount, 0);
-			const usdAmount = positionList.reduce((a, p) => a + p.usdAmount, 0);
-			const poolValueZchf = zchfAmount + usdAmount / price;
-			const totalBorrowed = formatFloat(BigInt(s.totalBorrowed), 18);
-
-			amplifiers[key] = {
-				chainId: s.chainId,
-				address: getAddress(s.address),
-				pool: getAddress(s.pool),
-				zchf: getAddress(s.zchf),
-				usd: getAddress(s.usd),
-				usdSymbol: usdInfo.symbol,
-				usdDecimals: usdInfo.decimals,
-				zchfIsToken0: s.zchfIsToken0,
-				expiration: parseInt(s.expiration),
-				limit: s.limit,
-				totalBorrowed: s.totalBorrowed,
-				positionCount: s.positionCount,
-				zchfAmount,
-				usdAmount,
-				usdPerZchf: price,
-				poolValueZchf,
-				avgCollRatio: totalBorrowed > 0 ? poolValueZchf / totalBorrowed : 0,
-				asOf,
-			};
-
-			positions[key] = positionList;
-
-			activity[key] = activityRaw
-				.filter((a) => normalizeAddress(a.amplifier) === key)
-				.map(
-					(a): AmplifierActivityQuery => ({
-						chainId: a.chainId,
-						txHash: a.txHash,
-						count: parseInt(a.count),
-						amplifier: getAddress(a.amplifier),
-						position: getAddress(a.position),
-						kind: a.kind,
-						liquidity: a.liquidity,
-						token0: a.token0,
-						token1: a.token1,
-						zchf: a.zchf,
-						totalBorrowed: a.totalBorrowed,
-						sender: getAddress(a.sender),
-						created: parseInt(a.created),
-						blockheight: parseInt(a.blockheight),
-					})
-				)
-				// newest first
-				.sort((a, b) => b.created - a.created || b.count - a.count);
+				return { sqrtPrice: sqrtPriceFromX96(slot0[0]), asOf: Math.floor(Date.now() / 1000) };
+			});
+		} catch (error) {
+			// without the pool price nothing can be valued
+			this.logger.warn(`slot0() read failed for pool ${pool} on chain ${chainId}: ${error?.message ?? error}`);
+			throw new ServiceUnavailableException('Uniswap pool price is not available');
 		}
-
-		this.replaceChain(chainId, amplifiers, positions, activity);
 	}
 
-	private replaceChain(
-		chainId: ChainId,
-		amplifiers: AmplifierQueryObjectArray,
-		positions: AmplifierPositionsObjectArray,
-		activity: AmplifierActivityObjectArray
-	) {
-		const keep = (key: Address) => this.fetchedAmplifiers[key]?.chainId !== chainId;
-		const nextAmplifiers: AmplifierQueryObjectArray = {};
-		const nextPositions: AmplifierPositionsObjectArray = {};
-		const nextActivity: AmplifierActivityObjectArray = {};
-
-		for (const key of Object.keys(this.fetchedAmplifiers) as Address[]) {
-			if (!keep(key)) continue;
-			nextAmplifiers[key] = this.fetchedAmplifiers[key];
-			nextPositions[key] = this.fetchedPositions[key] ?? [];
-			nextActivity[key] = this.fetchedActivity[key] ?? [];
+	private async liquidity(position: AmplifierPositionRow): Promise<bigint> {
+		try {
+			return await this.liquidityCache.getOrCompute(`${position.chainId}:${position.position}`, () =>
+				VIEM_CONFIG[position.chainId].readContract({
+					address: position.position as Address,
+					abi: AmplifiedPositionABI,
+					functionName: 'totalLiquidity',
+				})
+			);
+		} catch {
+			// fall back to the indexed running sum (may undercount donated liquidity)
+			this.logger.warn(`totalLiquidity() read failed for position ${position.position}, using the indexed value`);
+			return BigInt(position.liquidity);
 		}
-
-		this.fetchedAmplifiers = { ...nextAmplifiers, ...amplifiers };
-		this.fetchedPositions = { ...nextPositions, ...positions };
-		this.fetchedActivity = { ...nextActivity, ...activity };
 	}
 
-	private async getUsdTokenInfo(chainId: ChainId, usd: Address): Promise<UsdTokenInfo> {
-		const key = `${chainId}-${normalizeAddress(usd)}`;
-		if (this.usdTokenInfo[key]) return this.usdTokenInfo[key];
+	private async usdToken({ chainId, usd }: AmplifierStatusRow): Promise<UsdTokenInfo> {
+		const indexed = this.store.isLoaded('tokens')
+			? this.store.rows('tokens').find((t) => t.chainId === chainId && t.address === usd)
+			: undefined;
+		if (indexed) return indexed;
 
-		const client = VIEM_CONFIG[chainId];
-		const [symbol, decimals] = await Promise.all([
-			client.readContract({ address: usd, abi: erc20Abi, functionName: 'symbol' }),
-			client.readContract({ address: usd, abi: erc20Abi, functionName: 'decimals' }),
-		]);
-
-		this.usdTokenInfo[key] = { symbol, decimals };
-		return this.usdTokenInfo[key];
+		return this.tokenCache.getOrCompute(`${chainId}:${usd}`, async () => {
+			const client = VIEM_CONFIG[chainId];
+			const address = usd as Address;
+			const [symbol, decimals] = await Promise.all([
+				client.readContract({ address, abi: erc20Abi, functionName: 'symbol' }),
+				client.readContract({ address, abi: erc20Abi, functionName: 'decimals' }),
+			]);
+			return { symbol, decimals };
+		});
 	}
 }

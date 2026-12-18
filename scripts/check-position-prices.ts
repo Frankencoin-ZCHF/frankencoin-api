@@ -14,15 +14,14 @@ import { Address } from 'viem';
 import { mainnet } from 'viem/chains';
 import { PositionV2ABI } from '@frankencoin/zchf';
 import { VIEM_CONFIG } from 'app.config';
-import { ApiPositionsMapping, PositionQueryV2 } from 'modules/positions/positions.types';
+import { PositionQuery } from 'modules/positions/positions.types';
 
-const API_URL = 'https://api.frankencoin.com';
+const API_URL = process.env.API_URL ?? 'http://localhost:3000';
 
-async function fetchOpenPositions(): Promise<PositionQueryV2[]> {
-	const res = await fetch(`${API_URL}/positions/open`);
+async function fetchOpenPositions(): Promise<PositionQuery[]> {
+	const res = await fetch(`${API_URL}/positions?status=open&version=2`);
 	if (!res.ok) throw new Error(`API error: ${res.status} ${res.statusText}`);
-	const data: ApiPositionsMapping = await res.json();
-	return Object.values(data.map as Record<string, PositionQueryV2>).filter((p) => p.version === 2);
+	return res.json() as Promise<PositionQuery[]>;
 }
 
 async function fetchOnchainPrice(position: Address): Promise<bigint> {
@@ -79,8 +78,8 @@ async function main() {
 		const onchainPrice = result.value;
 		const apiPrice = BigInt(p.price);
 
-		const apiFormatted = formatPrice(apiPrice, p.collateralDecimals, p.zchfDecimals);
-		const onchainFormatted = formatPrice(onchainPrice, p.collateralDecimals, p.zchfDecimals);
+		const apiFormatted = formatPrice(apiPrice, p.collateralDecimals);
+		const onchainFormatted = formatPrice(onchainPrice, p.collateralDecimals);
 
 		const match = apiPrice === onchainPrice;
 

@@ -12,16 +12,3 @@ export type ApiFpsYearlyRow = {
 	balance: string;
 	value: string;
 };
-
-// --------------------------------------------------------------------------
-// Internal
-
-export type BalanceCheckpoint = {
-	created: number; // unix seconds
-	balance: bigint; // running balance for the address right after this event
-};
-
-export type EarningsDelta = {
-	created: number; // unix seconds
-	perFPS: bigint; // signed delta, 18 decimals
-};

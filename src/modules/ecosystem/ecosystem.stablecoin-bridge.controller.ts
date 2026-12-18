@@ -1,29 +1,13 @@
-import { BadRequestException, Controller, Get, Query } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Query, ServiceUnavailableException } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { Address, isAddress } from 'viem';
-import { normalizeAddress } from 'utils/format';
+import { MAX_LIMIT, DEFAULT_LIMIT, parseAddress, parseInteger, parseLimit } from './ecosystem.params';
 import { EcosystemStablecoinBridgeService } from './ecosystem.stablecoin-bridge.service';
 import {
 	ApiStablecoinBridgeEvents,
-	ApiStablecoinBridgeListing,
 	STABLECOIN_BRIDGE_EVENT_KINDS,
+	StablecoinBridge,
 	StablecoinBridgeEventKind,
 } from './ecosystem.stablecoin-bridge.types';
-
-const DEFAULT_LIMIT = 100;
-const MAX_LIMIT = 1000;
-
-function parseInteger(name: string, value?: string): number | undefined {
-	if (value === undefined) return undefined;
-	if (!/^\d{1,10}$/.test(value)) throw new BadRequestException(`Invalid ${name}`);
-	return Number(value);
-}
-
-function parseAddress(name: string, value?: string): Address | undefined {
-	if (value === undefined) return undefined;
-	if (!isAddress(value, { strict: false })) throw new BadRequestException(`Invalid ${name}`);
-	return normalizeAddress(value);
-}
 
 function parseKind(value?: string): StablecoinBridgeEventKind | undefined {
 	if (value === undefined) return undefined;
@@ -41,20 +25,21 @@ export class EcosystemStablecoinBridgeController {
 	@ApiOperation({
 		summary: 'Get the state of all stablecoin swap bridges',
 		description:
-			'Returns: ApiStablecoinBridgeListing, one entry per indexed bridge and chain with the outstanding minted amount, volumes and counters. ' +
+			'One entry per indexed bridge and chain with the outstanding minted amount, volumes and counters. ' +
 			'All amounts are in ZCHF units (18 decimals). A bridge is listed from its first activity on. ' +
 			'For version 1 bridges, volumes and counters are approximate, as they are derived from token transfers.',
 	})
-	getList(): ApiStablecoinBridgeListing {
-		return this.stablecoinBridge.getList();
+	getList(): StablecoinBridge[] {
+		if (!this.stablecoinBridge.isLoaded()) throw new ServiceUnavailableException('Stablecoin bridges are not loaded yet');
+		return this.stablecoinBridge.getList().list;
 	}
 
 	@Get('events')
 	@ApiOperation({
 		summary: 'Get stablecoin swap bridge events, newest first',
 		description:
-			'Returns: ApiStablecoinBridgeEvents, one page of Mint, Burn, Credit and Payout events. ' +
-			'All amounts are in ZCHF units (18 decimals). To get the next page, pass pageInfo.endCursor as `after` with the same filters. ' +
+			'One page of Mint, Burn, Credit and Payout events. ' +
+			'All amounts are in ZCHF units (18 decimals). To get the next page, pass `next` as `after` with the same filters. ' +
 			'Version 1 bridges emit no events: their Mint and Burn entries are derived from token transfers and are approximate.',
 	})
 	@ApiQuery({ name: 'chainId', required: false, type: Number })
@@ -75,9 +60,6 @@ export class EcosystemStablecoinBridgeController {
 		@Query('limit') limit?: string,
 		@Query('after') after?: string
 	): Promise<ApiStablecoinBridgeEvents> {
-		const size = parseInteger('limit', limit) ?? DEFAULT_LIMIT;
-		if (size < 1 || size > MAX_LIMIT) throw new BadRequestException('Invalid limit');
-
 		return this.stablecoinBridge.getEvents({
 			chainId: parseInteger('chainId', chainId),
 			bridge: parseAddress('bridge', bridge),
@@ -85,7 +67,7 @@ export class EcosystemStablecoinBridgeController {
 			account: parseAddress('account', account),
 			from: parseInteger('from', from),
 			to: parseInteger('to', to),
-			limit: size,
+			limit: parseLimit(limit),
 			after,
 		});
 	}

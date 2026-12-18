@@ -7,8 +7,20 @@ export type StablecoinBridgeEventKind = (typeof STABLECOIN_BRIDGE_EVENT_KINDS)[n
 // All amounts are in ZCHF units (18 decimals), whatever the decimals of the source stablecoin.
 
 // --------------------------------------------------------------------------
-// Ponder return types
-export type StablecoinBridgeStatusQuery = {
+// Service
+
+/** Read on chain, the indexer does not hold it */
+export type StablecoinBridgeChainState = {
+	// source stablecoin
+	name: string;
+	symbol: string;
+	decimals: number;
+	balance: string; // held by the bridge, in token decimals
+	// bridge
+	limit: string;
+};
+
+export type StablecoinBridge = StablecoinBridgeChainState & {
 	chainId: ChainId;
 	bridge: Address;
 	token: Address;
@@ -25,7 +37,7 @@ export type StablecoinBridgeStatusQuery = {
 	payoutCounter: number;
 };
 
-export type StablecoinBridgeHistoryQuery = {
+export type StablecoinBridgeEvent = {
 	chainId: number;
 	txHash: Hash;
 	logIndex: number;
@@ -37,18 +49,6 @@ export type StablecoinBridgeHistoryQuery = {
 	minted: string;
 	created: number;
 	blockheight: number;
-};
-
-// --------------------------------------------------------------------------
-// Service
-export type StablecoinBridge = StablecoinBridgeStatusQuery & {
-	// source stablecoin
-	name: string;
-	symbol: string;
-	decimals: number;
-	balance: string; // held by the bridge, in token decimals
-	// bridge
-	limit: string;
 };
 
 export type StablecoinBridgeEventFilter = {
@@ -70,10 +70,6 @@ export type ApiStablecoinBridgeListing = {
 };
 
 export type ApiStablecoinBridgeEvents = {
-	num: number;
-	list: StablecoinBridgeHistoryQuery[];
-	pageInfo: {
-		hasNextPage: boolean;
-		endCursor: string | null;
-	};
+	items: StablecoinBridgeEvent[];
+	next: string | null;
 };

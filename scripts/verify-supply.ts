@@ -9,7 +9,7 @@
  *   API_URL=http://localhost:3000 ts-node -r tsconfig-paths/register scripts/verify-supply.ts
  */
 
-import { ApiPositionsMapping, PositionQuery } from 'modules/positions/positions.types';
+import { PositionQuery } from 'modules/positions/positions.types';
 import { ADDRESS, BridgedFrankencoinABI, ERC20ABI, FrankencoinABI, StablecoinBridgeV2ABI, SupportedChainIds } from '@frankencoin/zchf';
 import { VIEM_CONFIG } from 'app.config';
 import { Address, formatUnits } from 'viem';
@@ -20,10 +20,9 @@ const API_URL = process.env.API_URL ?? 'https://api.frankencoin.com';
 // ─── Fetch ────────────────────────────────────────────────────────────────────
 
 async function fetchPositionsOpen(): Promise<PositionQuery[]> {
-	const res = await fetch(`${API_URL}/positions/open`);
-	if (!res.ok) throw new Error(`positions/open: ${res.status} ${res.statusText}`);
-	const data: ApiPositionsMapping = await res.json();
-	return Object.values(data.map) as PositionQuery[];
+	const res = await fetch(`${API_URL}/positions?status=open`);
+	if (!res.ok) throw new Error(`positions: ${res.status} ${res.statusText}`);
+	return res.json() as Promise<PositionQuery[]>;
 }
 
 async function fetchChainSupplies(): Promise<{ chainId: number; supply: bigint }[]> {

@@ -1,80 +1,37 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { PONDER_CLIENT, VIEM_CONFIG } from 'app.config';
-import { ApiEcosystemFpsInfo } from './ecosystem.fps.types';
-import { gql } from '@apollo/client/core';
-import { ADDRESS } from '@frankencoin/zchf';
-import { EquityABI, FrankencoinABI, ChainIdMain } from '@frankencoin/zchf';
-import { mainnet } from 'viem/chains';
+import { ADDRESS, ChainIdMain, EquityABI, FrankencoinABI } from '@frankencoin/zchf';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Interval } from '@nestjs/schedule';
+import { VIEM_CONFIG } from 'app.config';
+import { IndexerStore } from 'core/indexer/indexer.store';
 import { formatFloat } from 'utils/format';
+import { mainnet } from 'viem/chains';
+import { sumEcosystem } from './ecosystem.frankencoin.math';
+import { ApiEcosystemFpsInfo } from './ecosystem.fps.types';
+
+const REFRESH_MS = 60_000;
+
+type ChainState = { price: bigint; totalSupply: bigint; minterReserve: bigint; balanceReserve: bigint };
 
 @Injectable()
-export class EcosystemFpsService {
+export class EcosystemFpsService implements OnModuleInit {
 	private readonly logger = new Logger(this.constructor.name);
-	private fpsInfo: ApiEcosystemFpsInfo;
+	private chainState: ChainState | undefined;
 
-	getEcosystemFpsInfo(): ApiEcosystemFpsInfo {
-		return this.fpsInfo;
+	constructor(private readonly store: IndexerStore) {}
+
+	onModuleInit() {
+		void this.refresh();
 	}
 
-	async updateFpsInfo() {
-		this.logger.debug('Updating EcosystemFpsInfo');
+	/** undefined until the chain state is read and the indexer totals are loaded */
+	getEcosystemFpsInfo(): ApiEcosystemFpsInfo | undefined {
+		const state = this.chainState;
+		if (!state || !this.store.isLoaded('commonEcosystems')) return undefined;
 
-		const chainId = mainnet.id;
-		const addr = ADDRESS[chainId].equity;
+		const totals = this.store.derive('ecosystem.totals', ['commonEcosystems'], () => sumEcosystem(this.store.rows('commonEcosystems')));
+		const { price, totalSupply, minterReserve, balanceReserve } = state;
 
-		const fetchedPrice = await VIEM_CONFIG[chainId].readContract({
-			address: addr,
-			abi: EquityABI,
-			functionName: 'price',
-		});
-		const fetchedTotalSupply = await VIEM_CONFIG[chainId].readContract({
-			address: addr,
-			abi: EquityABI,
-			functionName: 'totalSupply',
-		});
-
-		const fetchedMinterReserve = await VIEM_CONFIG[chainId].readContract({
-			address: ADDRESS[chainId].frankencoin,
-			abi: FrankencoinABI,
-			functionName: 'minterReserve',
-		});
-
-		const fetchedBalanceReserve = await VIEM_CONFIG[chainId].readContract({
-			address: ADDRESS[chainId].frankencoin,
-			abi: FrankencoinABI,
-			functionName: 'balanceOf',
-			args: [ADDRESS[chainId].equity],
-		});
-
-		const response = await PONDER_CLIENT.query<{
-			frankencoinProfitLosss: {
-				items: {
-					profits: bigint;
-					losses: bigint;
-				}[];
-			};
-		}>({
-			fetchPolicy: 'no-cache',
-			query: gql`
-				query {
-					frankencoinProfitLosss(orderBy: "count", orderDirection: "DESC", limit: 1) {
-						items {
-							losses
-							profits
-						}
-					}
-				}
-			`,
-		});
-
-		if (!response.data || !response.data.frankencoinProfitLosss.items) {
-			this.logger.warn('No profitLossPonder data found.');
-			return;
-		}
-
-		const d = response.data.frankencoinProfitLosss.items.at(0);
-
-		this.fpsInfo = {
+		return {
 			erc20: {
 				name: 'Frankencoin Pool Share',
 				symbol: 'FPS',
@@ -83,23 +40,42 @@ export class EcosystemFpsService {
 			chains: {
 				[mainnet.id as ChainIdMain]: {
 					chainId: mainnet.id,
-					address: addr,
+					address: ADDRESS[mainnet.id].equity,
 				},
 			},
 			token: {
-				price: formatFloat(fetchedPrice),
-				totalSupply: formatFloat(fetchedTotalSupply),
-				marketCap: formatFloat(fetchedPrice * fetchedTotalSupply, 18 * 2),
+				price: formatFloat(price),
+				totalSupply: formatFloat(totalSupply),
+				marketCap: formatFloat(price * totalSupply, 18 * 2),
 			},
 			earnings: {
-				profit: formatFloat(d.profits),
-				loss: formatFloat(d.losses),
+				profit: formatFloat(totals.get('Equity:Profits') ?? 0n),
+				loss: formatFloat(totals.get('Equity:Losses') ?? 0n),
 			},
 			reserve: {
-				balance: formatFloat(fetchedBalanceReserve),
-				equity: formatFloat(fetchedBalanceReserve - fetchedMinterReserve),
-				minter: formatFloat(fetchedMinterReserve),
+				balance: formatFloat(balanceReserve),
+				equity: formatFloat(balanceReserve - minterReserve),
+				minter: formatFloat(minterReserve),
 			},
 		};
+	}
+
+	/** Price and reserve change with every block that touches the reserve, the indexer does not hold them. */
+	@Interval(REFRESH_MS)
+	async refresh() {
+		const client = VIEM_CONFIG[mainnet.id];
+		const { equity, frankencoin } = ADDRESS[mainnet.id];
+
+		try {
+			const [price, totalSupply, minterReserve, balanceReserve] = await Promise.all([
+				client.readContract({ address: equity, abi: EquityABI, functionName: 'price' }),
+				client.readContract({ address: equity, abi: EquityABI, functionName: 'totalSupply' }),
+				client.readContract({ address: frankencoin, abi: FrankencoinABI, functionName: 'minterReserve' }),
+				client.readContract({ address: frankencoin, abi: FrankencoinABI, functionName: 'balanceOf', args: [equity] }),
+			]);
+			this.chainState = { price, totalSupply, minterReserve, balanceReserve };
+		} catch (error) {
+			this.logger.warn(`Failed to read FPS state: ${error?.message ?? error}`);
+		}
 	}
 }

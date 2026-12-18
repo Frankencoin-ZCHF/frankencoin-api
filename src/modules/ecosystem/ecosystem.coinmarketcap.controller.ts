@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { EcosystemFrankencoinService } from './ecosystem.frankencoin.service';
 
@@ -21,6 +21,7 @@ export class EcosystemCoinmarketcapController {
 		},
 	})
 	getTotalSupply(): number {
+		if (!this.frankencoin.isLoaded()) throw new ServiceUnavailableException('Total supply is not loaded yet');
 		const info = this.frankencoin.getEcosystemFrankencoinInfo();
 		return info.token.supply;
 	}

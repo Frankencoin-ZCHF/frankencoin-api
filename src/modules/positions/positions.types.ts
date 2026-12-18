@@ -1,217 +1,114 @@
-import { Address } from 'viem';
-// ----------------------------------------------------------------------------------
-// Ponder
-export type PositionQueryV1 = {
-	version: 1;
+import { Address, Hash } from 'viem';
 
+// --------------------------------------------------------------------------
+// Query
+export const POSITION_STATUS = ['open', 'requested', 'denied'] as const;
+export type PositionStatus = (typeof POSITION_STATUS)[number];
+
+export type PositionFilter = {
+	chainId?: number;
+	version?: number;
+	owner?: Address;
+	collateral?: Address;
+	status?: PositionStatus;
+};
+
+// --------------------------------------------------------------------------
+// Api
+export type PositionQuery = {
+	chainId: number;
 	position: Address;
+	version: 1 | 2;
 	owner: Address;
-	zchf: Address;
+	original: Address;
+	parent: Address; // V1: same as original
+
 	collateral: Address;
-	price: string;
+	collateralName: string;
+	collateralSymbol: string;
+	collateralDecimals: number;
 
 	created: number;
 	isOriginal: boolean;
 	isClone: boolean;
+	minimumCollateral: string;
+	annualInterestPPM: number; // V2: lead rate + risk premium
+	riskPremiumPPM: number | null; // V2 only
+	reserveContribution: number;
+	start: number;
+	expiration: number;
+	challengePeriod: number;
+
+	price: string;
+	collateralBalance: string;
+	minted: string;
+	limitForPosition: string;
+	availableForPosition: string;
+	limitForClones: string;
+	availableForClones: string;
+	availableForMinting: string | null; // V2 only
+	cooldown: number;
+	closed: boolean;
 	denied: boolean;
 	denyDate: number;
-	closed: boolean;
-	original: Address;
+	updated: number;
+};
 
-	minimumCollateral: string;
+export type MintingUpdateQuery = {
+	chainId: number;
+	position: Address;
+	count: number;
+	version: 1 | 2;
+	txHash: Hash;
+	created: number;
+	owner: Address;
+	isClone: boolean;
+	collateral: Address;
+	collateralName: string;
+	collateralSymbol: string;
+	collateralDecimals: number;
+	size: string;
+	price: string;
+	minted: string;
+	sizeAdjusted: string;
+	priceAdjusted: string;
+	mintedAdjusted: string;
 	annualInterestPPM: number;
+	basePremiumPPM: number | null; // V2 only
+	riskPremiumPPM: number | null; // V2 only
 	reserveContribution: number;
-	start: number;
-	cooldown: number;
-	expiration: number;
-	challengePeriod: number;
-
-	zchfName: string;
-	zchfSymbol: string;
-	zchfDecimals: number;
-
-	collateralName: string;
-	collateralSymbol: string;
-	collateralDecimals: number;
-	collateralBalance: string;
-
-	limitForPosition: string;
-	limitForClones: string;
-	availableForPosition: string;
-	availableForClones: string;
-	minted: string;
+	feeTimeframe: number;
+	feePPM: number;
+	feePaid: string;
 };
 
-export type PositionQueryV2 = {
-	version: 2;
-
-	position: Address;
-	owner: Address;
-	zchf: Address;
-	collateral: Address;
-	price: string;
-
-	created: number;
-	isOriginal: boolean;
-	isClone: boolean;
-	denied: boolean;
-	denyDate: number;
-	closed: boolean;
-	original: Address;
-	parent: Address;
-
-	minimumCollateral: string;
-	annualInterestPPM: number; // @dev: in V2, sum of leadrate and riskPremium
-	riskPremiumPPM: number;
-	reserveContribution: number;
-	start: number;
-	cooldown: number;
-	expiration: number;
-	challengePeriod: number;
-
-	zchfName: string;
-	zchfSymbol: string;
-	zchfDecimals: number;
-
-	collateralName: string;
-	collateralSymbol: string;
-	collateralDecimals: number;
-	collateralBalance: string;
-
-	limitForPosition: string;
-	limitForClones: string;
-	availableForClones: string;
-	availableForMinting: string;
-	availableForPosition: string;
-	minted: string;
+export type MintingUpdateFilter = {
+	chainId?: number;
+	position?: Address;
+	owner?: Address;
+	feePaid?: boolean; // only updates that charged a fee
 };
-
-export type PositionQuery = PositionQueryV1 | PositionQueryV2;
 
 export type OwnerTransferQuery = {
-	version: number;
-	count: number;
-	txHash: string;
-	created: number;
+	chainId: number;
 	position: Address;
+	count: number;
+	version: 1 | 2;
+	txHash: Hash;
+	created: number;
 	previousOwner: Address;
 	newOwner: Address;
 };
 
-export type MintingUpdateQueryId = `${Address}-${number}`;
-
-export type MintingUpdateQueryV1 = {
-	version: 1;
-
-	id: MintingUpdateQueryId;
-	count: number;
-	txHash: string;
-	created: number;
-	position: Address;
-	owner: Address;
-	isClone: boolean;
-	collateral: Address;
-	collateralName: string;
-	collateralSymbol: string;
-	collateralDecimals: number;
-	size: string;
-	price: string;
-	minted: string;
-	sizeAdjusted: string;
-	priceAdjusted: string;
-	mintedAdjusted: string;
-	annualInterestPPM: number;
-	reserveContribution: number;
-	feeTimeframe: number;
-	feePPM: number;
-	feePaid: string;
+export type OwnerTransferFilter = {
+	chainId?: number;
+	position?: Address;
+	owner?: Address; // previous or new owner
 };
 
-export type MintingUpdateQueryV2 = {
-	version: 2;
+export type Paginated<T> = { items: T[]; next: string | null };
 
-	id: MintingUpdateQueryId;
-	count: number;
-	txHash: string;
-	created: number;
-	position: Address;
-	owner: Address;
-	isClone: boolean;
-	collateral: Address;
-	collateralName: string;
-	collateralSymbol: string;
-	collateralDecimals: number;
-	size: string;
-	price: string;
-	minted: string;
-	sizeAdjusted: string;
-	priceAdjusted: string;
-	mintedAdjusted: string;
-	annualInterestPPM: number;
-	basePremiumPPM: number;
-	riskPremiumPPM: number;
-	reserveContribution: number;
-	feeTimeframe: number;
-	feePPM: number;
-	feePaid: string;
-};
-export type MintingUpdateQuery = MintingUpdateQueryV1 | MintingUpdateQueryV2;
+export type PositionRef = { chainId: number; position: Address };
 
-// ----------------------------------------------------------------------------------
-// Service
-export type PositionsQueryObjectArray = {
-	[key: Address]: PositionQuery;
-};
-
-export type OwnersPositionsObjectArray = {
-	[key: Address]: PositionQuery[];
-};
-
-export type MintingUpdateQueryObjectArray = {
-	[key: Address]: MintingUpdateQuery[];
-};
-
-// ----------------------------------------------------------------------------------
-// Api
-export type ApiPositionsListing = {
-	num: number;
-	list: PositionQuery[];
-};
-
-export type ApiPositionsMapping = {
-	num: number;
-	addresses: Address[];
-	map: PositionsQueryObjectArray;
-};
-
-export type ApiPositionsOwners = {
-	num: number;
-	owners: Address[];
-	map: OwnersPositionsObjectArray;
-};
-
-export type ApiMintingUpdateListing = {
-	num: number;
-	list: MintingUpdateQuery[];
-};
-
-export type ApiMintingUpdateMapping = {
-	num: number;
-	positions: Address[];
-	map: MintingUpdateQueryObjectArray;
-};
-
-export type ApiOwnerFees = { t: number; f: string }[];
-
-export type ApiOwnerDebt = {
-	[key: number]: string;
-};
-
-export type ApiOwnerHistory = {
-	[key: number]: `0x${string}`[];
-};
-
-export type ApiOwnerTransfersListing = {
-	num: number;
-	list: OwnerTransferQuery[];
-};
+export type ApiOwnerDebt = { year: number; debt: string }[];
+export type ApiOwnerHistory = { year: number; positions: PositionRef[] }[];

@@ -1,37 +1,9 @@
-import { ChainId, SupportedChain } from '@frankencoin/zchf';
-import { PriceQueryCurrencies } from '../prices/prices.types';
+import { ChainId } from '@frankencoin/zchf';
 import { Address } from 'viem';
+import { PriceQueryCurrencies } from '../prices/prices.types';
 
 // --------------------------------------------------------------------------
-// Ponder return types
-
-export type EcosystemQuery = {
-	id: string;
-	value: string;
-	amount: bigint;
-};
-export type EcosystemERC20StatusQuery = {
-	chainId: ChainId;
-	updated: number;
-	supply: bigint;
-	burn: bigint;
-	mint: bigint;
-	balance: bigint;
-	token: Address;
-};
-export type EcosystemERC20TotalSupply = {
-	chainId: ChainId;
-	created: number;
-	token: Address;
-	supply: bigint;
-};
-
-// --------------------------------------------------------------------------
-// Service
-export type EcosystemFrankencoinKeyValues = {
-	[key: EcosystemQuery['id']]: EcosystemQuery;
-};
-
+// Api
 export type EcosystemFrankencoin = {
 	chainId: ChainId;
 	updated: number;
@@ -44,37 +16,13 @@ export type EcosystemFrankencoin = {
 	};
 };
 
-export type EcosystemFrankencoinMapping = {
-	[K in ChainId]: EcosystemFrankencoin;
-};
-
-export type EcosystemFrankencoinSupplyListing = {
-	[K in SupportedChain['id']]: EcosystemERC20TotalSupply[];
-};
-
-export type FrankencoinSupplyQuery = {
-	supply: number;
-	created: number;
-	allocation: {
-		[K in SupportedChain['id']]?: number;
-	};
-};
-
-export type FrankencoinSupplyQueryObject = {
-	[K in FrankencoinSupplyQuery['created']]: FrankencoinSupplyQuery;
-};
-
-// --------------------------------------------------------------------------
-// Api
-export type ApiEcosystemFrankencoinKeyValues = EcosystemFrankencoinKeyValues;
-
 export type ApiEcosystemFrankencoinInfo = {
 	erc20: {
 		name: string;
 		symbol: string;
 		decimals: number;
 	};
-	chains: EcosystemFrankencoinMapping;
+	chains: EcosystemFrankencoin[];
 	token: {
 		usd: number;
 		supply: number;
@@ -87,4 +35,14 @@ export type ApiEcosystemFrankencoinInfo = {
 	tvl: PriceQueryCurrencies;
 };
 
-export type ApiEcosystemFrankencoinSupply = FrankencoinSupplyQueryObject;
+export type ApiFrankencoinKeyValue = {
+	id: string;
+	amount: string;
+};
+
+export type ApiFrankencoinSupply = {
+	created: number;
+	supply: number;
+	// supply per chainId
+	allocation: Record<number, number>;
+};

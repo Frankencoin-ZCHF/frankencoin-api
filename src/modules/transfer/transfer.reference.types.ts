@@ -1,31 +1,31 @@
-import { Address } from 'viem';
-
-// --------------------------------------------------------------------------
-// Ponder return types
 export type TransferReferenceQuery = {
-	amount: bigint;
 	chainId: number;
+	/** running number per chain */
 	count: number;
 	created: number;
-	from: Address;
-	reference: string;
-	sender: Address;
-	targetChain: string;
-	to: Address;
 	txHash: string;
+	sender: string;
+	from: string;
+	to: string;
+	amount: string;
+	reference: string;
+	/** CCIP chain selector of the target, '0' for a transfer on the same chain */
+	targetChain: string;
 };
 
-// --------------------------------------------------------------------------
-// Service
-export type TransferReferenceObjectArray = {
-	[key: number]: TransferReferenceQuery;
+export type TransferReferenceFilter = {
+	chainId?: number;
+	from?: string;
+	to?: string;
+	/** exact match */
+	reference?: string;
+	/** unix seconds, inclusive */
+	start?: number;
+	/** unix seconds, exclusive */
+	end?: number;
 };
 
-// --------------------------------------------------------------------------
-// Api
-export type ApiTransferReferenceList = {
-	num: number;
-	list: TransferReferenceQuery[];
+export type ApiTransferReferencePage = {
+	items: TransferReferenceQuery[];
+	next: string | null;
 };
-
-export type ApiTransferReferenceQuery = TransferReferenceQuery[] | { error: string };

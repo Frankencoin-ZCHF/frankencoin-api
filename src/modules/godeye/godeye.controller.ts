@@ -1,8 +1,14 @@
-import { Controller, Get, Param, Query } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { isAddress } from 'viem';
 import { GodEyeService } from './godeye.service';
 
 const num = (v?: string) => (v === undefined || v === '' || isNaN(Number(v)) ? undefined : Number(v));
+
+function checked(address: string): string {
+	if (!isAddress(address, { strict: false })) throw new BadRequestException('Invalid address');
+	return address;
+}
 
 @ApiTags('GodEye Controller')
 @Controller('godeye')
@@ -12,7 +18,8 @@ export class GodEyeController {
 	@Get('tokens')
 	@ApiOperation({
 		summary: 'GodEye: tracked ERC20 ledgers',
-		description: 'Returns every ERC20 (chain, token) whose complete transfer history is mirrored from the indexer, plus the sync state.',
+		description:
+			'Returns every ERC20 (chain, token) whose complete transfer history is mirrored from the indexer, plus the sync state.',
 	})
 	tokens() {
 		return this.godeye.getTokens();
@@ -104,7 +111,7 @@ export class GodEyeController {
 		description: 'Balance history, top sources / destinations, a two-hop origin tree of the funds and the latest raw transfers.',
 	})
 	address(@Param('address') address: string, @Query('token') token?: string, @Query('chainId') chainId?: string) {
-		return this.godeye.getAddress(address, token, num(chainId));
+		return this.godeye.getAddress(checked(address), token, num(chainId));
 	}
 
 	@Get('address/:address/transfers')
@@ -134,6 +141,6 @@ export class GodEyeController {
 		description: 'Daily inflow / outflow / balance with the biggest counterparties of each day. Powers the timeline view.',
 	})
 	journey(@Param('address') address: string, @Query('token') token?: string, @Query('chainId') chainId?: string) {
-		return this.godeye.getJourney(address, token, num(chainId));
+		return this.godeye.getJourney(checked(address), token, num(chainId));
 	}
 }

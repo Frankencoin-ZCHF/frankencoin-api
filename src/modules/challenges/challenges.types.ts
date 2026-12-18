@@ -1,140 +1,60 @@
-import { Address } from 'viem';
+import { Address, Hash } from 'viem';
 
-// --------------------------------------------------------------------------
-// Ponder return types
-export type ChallengesQueryItem = {
-	version: number;
+export const CHALLENGE_STATUS = ['Active', 'Success'] as const;
+export type ChallengeStatus = (typeof CHALLENGE_STATUS)[number];
+export type BidType = 'Averted' | 'Succeeded';
 
-	id: ChallengesId;
+/** averting: bids avert at the liquidation price, auction: price declines to zero */
+export type ChallengePhase = 'averting' | 'auction' | 'expired';
+
+export type ChallengeFilter = {
+	chainId?: number;
+	position?: Address;
+	challenger?: Address;
+	status?: ChallengeStatus;
+};
+
+export type BidFilter = {
+	chainId?: number;
+	position?: Address;
+	number?: number;
+	bidder?: Address;
+};
+
+export type ChallengeQuery = {
+	chainId: number;
 	position: Address;
-	number: bigint;
-	txHash: Address;
-
+	number: number;
+	version: 1 | 2;
+	txHash: Hash;
 	challenger: Address;
-	start: bigint;
-	created: bigint;
-	duration: bigint;
-	size: bigint;
-	liqPrice: bigint;
-
-	bids: bigint;
-	filledSize: bigint;
-	acquiredCollateral: bigint;
-	status: ChallengesStatus;
+	start: number;
+	created: number;
+	duration: number;
+	size: string;
+	liqPrice: string;
+	bids: number;
+	filledSize: string;
+	acquiredCollateral: string;
+	status: ChallengeStatus;
+	// of an active challenge, at the time of the request
+	phase: ChallengePhase | null;
+	currentPrice: string | null;
 };
 
-export type BidsQueryItem = {
-	version: number;
-
-	id: BidsId;
+export type BidQuery = {
+	chainId: number;
 	position: Address;
-	number: bigint;
-	numberBid: bigint;
-	txHash: Address;
-
+	number: number;
+	numberBid: number;
+	version: 1 | 2;
+	txHash: Hash;
 	bidder: Address;
-	created: bigint;
-	bidType: BidsType;
-	bid: bigint;
-	price: bigint;
-
-	filledSize: bigint;
-	acquiredCollateral: bigint;
-	challengeSize: bigint;
-};
-
-// --------------------------------------------------------------------------
-// Service Challenges
-export enum ChallengesQueryStatus {
-	Active = 'Active',
-	Success = 'Success',
-}
-export type ChallengesStatus = ChallengesQueryStatus;
-export type ChallengesId = `${Address}-challenge-${bigint}`;
-
-export type ChallengesQueryItemMapping = {
-	[key: ChallengesId]: ChallengesQueryItem;
-};
-
-export type ChallengesChallengersMapping = { [key: Address]: ChallengesQueryItem[] };
-export type ChallengesPositionsMapping = { [key: Address]: ChallengesQueryItem[] };
-export type ChallengesPricesMapping = { [key: ChallengesId]: string };
-
-// Service Bids
-export enum BidsQueryType {
-	Averted = 'Averted',
-	Succeeded = 'Succeeded',
-}
-export type BidsType = BidsQueryType;
-export type BidsId = `${Address}-challenge-${bigint}-bid-${bigint}`;
-
-export type BidsQueryItemMapping = {
-	[key: BidsId]: BidsQueryItem;
-};
-
-export type BidsBidderMapping = { [key: Address]: BidsQueryItem[] };
-export type BidsChallengesMapping = { [key: Address]: BidsQueryItem[] };
-export type BidsPositionsMapping = { [key: Address]: BidsQueryItem[] };
-
-// --------------------------------------------------------------------------
-// Api Challenges
-
-export type ApiChallengesListing = {
-	num: number;
-	list: ChallengesQueryItem[];
-};
-
-export type ApiChallengesMapping = {
-	num: number;
-	challenges: ChallengesId[];
-	map: ChallengesQueryItemMapping;
-};
-
-export type ApiChallengesChallengers = {
-	num: number;
-	challengers: Address[];
-	map: ChallengesChallengersMapping;
-};
-
-export type ApiChallengesPositions = {
-	num: number;
-	positions: Address[];
-	map: ChallengesPositionsMapping;
-};
-
-// Api Bids
-export type ApiBidsListing = {
-	num: number;
-	list: BidsQueryItem[];
-};
-
-export type ApiBidsMapping = {
-	num: number;
-	bidIds: BidsId[];
-	map: BidsQueryItemMapping;
-};
-
-export type ApiBidsBidders = {
-	num: number;
-	bidders: Address[];
-	map: BidsBidderMapping;
-};
-
-export type ApiBidsChallenges = {
-	num: number;
-	challenges: Address[];
-	map: BidsChallengesMapping;
-};
-
-export type ApiBidsPositions = {
-	num: number;
-	positions: Address[];
-	map: BidsPositionsMapping;
-};
-
-// Api ChallengePrices
-export type ApiChallengesPrices = {
-	num: number;
-	ids: ChallengesId[];
-	map: ChallengesPricesMapping;
+	created: number;
+	bidType: BidType;
+	bid: string;
+	price: string;
+	filledSize: string;
+	acquiredCollateral: string;
+	challengeSize: string;
 };

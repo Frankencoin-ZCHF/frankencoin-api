@@ -1,4 +1,5 @@
-// Ecosystem total supply history
+// Unused by v2, total supply comes from the indexer. Kept so that `prisma db push` does not drop the table
+// and its data, which the previous API version still reads.
 model EcosystemSupply {
   timestamp BigInt   @id
   data      Json

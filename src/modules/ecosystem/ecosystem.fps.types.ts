@@ -2,12 +2,6 @@ import { ChainId, ChainIdMain } from '@frankencoin/zchf';
 import { Address } from 'viem';
 
 // --------------------------------------------------------------------------
-// Ponder return types
-
-// --------------------------------------------------------------------------
-// Service
-
-// --------------------------------------------------------------------------
 // Api
 export type ApiEcosystemFpsInfo = {
 	erc20: {

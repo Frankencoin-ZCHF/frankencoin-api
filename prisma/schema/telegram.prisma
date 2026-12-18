@@ -23,3 +23,12 @@ model TelegramUserAlert {
   @@unique([telegramId, type, address])
   @@map("telegram_user_alerts")
 }
+
+// What the bot already sent (alert ledger) and the price alert cooldowns, so restarts neither repeat nor lose alerts
+model TelegramState {
+  key       String   @id
+  data      Json
+  updatedAt DateTime @updatedAt
+
+  @@map("telegram_state")
+}

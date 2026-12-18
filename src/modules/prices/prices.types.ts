@@ -75,8 +75,6 @@ export type ApiPriceMapping = PriceQueryObjectArray;
 export type ApiPriceERC20 = ERC20Info;
 export type ApiPriceERC20Mapping = ERC20InfoObjectArray;
 
-export type ApiOwnerValueLocked = {
-	[key: number]: string;
-};
+export type ApiOwnerValueLocked = { year: number; value: string }[];
 
 export type ApiPriceMarketChart = PriceMarketChartObject;

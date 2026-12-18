@@ -1,7 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ADDRESS } from '@frankencoin/zchf';
-import { PositionsService } from 'modules/positions/positions.service';
-import { EcosystemMinterService } from 'modules/ecosystem/ecosystem.minter.service';
+import { IndexerStore } from 'core/indexer/indexer.store';
 import { GodEyeAddressBookEntry, GodEyeKind, GodEyeLabel } from './godeye.types';
 import addressbook from './godeye.addressbook.json';
 import { ZERO } from './godeye.ledger.service';
@@ -80,13 +79,8 @@ export class GodEyeLabelsService {
 	private bookByChain = new Map<string, GodEyeLabel>();
 	private bookByAddress = new Map<string, GodEyeLabel>();
 	private statics = new Map<string, GodEyeLabel>();
-	private dynamic = new Map<string, GodEyeLabel>();
-	private dynamicAt = 0;
 
-	constructor(
-		private readonly positions: PositionsService,
-		private readonly minters: EcosystemMinterService
-	) {
+	constructor(private readonly store: IndexerStore) {
 		this.buildStatics();
 		this.loadAddressBook();
 	}
@@ -129,38 +123,42 @@ export class GodEyeLabelsService {
 		}
 	}
 
-	private refreshDynamic() {
-		if (Date.now() - this.dynamicAt < 60_000) return;
-		this.dynamicAt = Date.now();
-		const next = new Map<string, GodEyeLabel>();
-		try {
-			for (const m of this.minters.getMintersList().list) {
-				const a = m.minter.toLowerCase();
-				if (next.has(a)) continue;
-				const msg = String(m.applyMessage || '').replace(/\s+/g, ' ').replace(/\*+$/, '').trim().slice(0, 60);
+	/** minters and positions known to the indexer, empty until it is loaded */
+	private dynamic(): Map<string, GodEyeLabel> {
+		const tables = ['frankencoinMinters', 'positions', 'tokens'] as const;
+		if (!this.store.isLoaded(...tables)) return new Map();
+
+		return this.store.derive('godeye.labels', [...tables], () => {
+			const next = new Map<string, GodEyeLabel>();
+			const minters = [...this.store.rows('frankencoinMinters')].sort((a, b) => Number(b.applyDate) - Number(a.applyDate));
+			for (const m of minters) {
+				if (next.has(m.minter)) continue;
+				const msg = String(m.applyMessage || '')
+					.replace(/\s+/g, ' ')
+					.replace(/\*+$/, '')
+					.trim()
+					.slice(0, 60);
 				const kind = MINTER_KINDS.find(([re]) => re.test(msg))?.[1] ?? 'minter';
-				next.set(a, { label: `${msg || `Minter ${m.minter.slice(0, 8)}`}${m.denyDate ? ' (denied)' : ''}`, kind });
+				next.set(m.minter, { label: `${msg || `Minter ${m.minter.slice(0, 8)}`}${m.denyDate ? ' (denied)' : ''}`, kind });
 			}
-			for (const p of this.positions.getPositionsList().list) {
-				const sym = (p as any).collateralSymbol || '?';
-				next.set(p.position.toLowerCase(), { label: `Position ${sym} ${p.position.slice(2, 6)}`, kind: 'position' });
+
+			const symbols = new Map(this.store.rows('tokens').map((t) => [`${t.chainId}:${t.address}`, t.symbol]));
+			for (const p of this.store.rows('positions')) {
+				const symbol = symbols.get(`${p.chainId}:${p.collateral}`) || '?';
+				next.set(p.position, { label: `Position ${symbol} ${p.position.slice(2, 6)}`, kind: 'position' });
 			}
-		} catch {
-			// services not ready yet, keep what we have
-			return;
-		}
-		this.dynamic = next;
+			return next;
+		});
 	}
 
 	/** curated address book (exact chain first, then the same address on any chain), then the protocol address book, then positions and minters */
 	resolve(address: string, chainId?: number): GodEyeLabel {
-		this.refreshDynamic();
 		const a = address.toLowerCase();
 		return (
 			(chainId && this.bookByChain.get(`${chainId}:${a}`)) ||
 			this.bookByAddress.get(a) ||
 			this.statics.get(a) ||
-			this.dynamic.get(a) || { label: null, kind: 'wallet' as GodEyeKind }
+			this.dynamic().get(a) || { label: null, kind: 'wallet' as GodEyeKind }
 		);
 	}
 }

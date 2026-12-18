@@ -1,121 +1,76 @@
-import { ChainId } from '@frankencoin/zchf';
-import { Address } from 'viem';
-
-// --------------------------------------------------------------------------
-// Ponder return types
-export type SavingsStatusQuery = {
-	chainId: ChainId;
+export type SavingsModuleStatus = {
+	chainId: number;
+	module: string;
 	updated: number;
-	module: Address;
-	balance: string;
-	interest: string;
-	save: string;
-	withdraw: string;
-	rate: number;
-	counterInterest: number;
-	counterRateChanged: number;
-	counterRateProposed: number;
-	counterSave: number;
-	counterWithdraw: number;
-};
-
-export type SavingsBalanceQuery = {
-	chainId: ChainId;
-	account: Address;
-	module: Address;
-	balance: string;
-	created: number;
-	updated: number;
-	interest: string;
-	save: string;
-	withdraw: string;
-	counterInterest: number;
-	counterSave: number;
-	counterWithdraw: number;
-};
-
-export type SavingsActivityQuery = {
-	chainId: ChainId;
-	account: Address;
-	module: Address;
-	created: number;
-	blockheight: number;
-	count: number;
 	balance: string;
 	save: string;
-	interest: string;
 	withdraw: string;
-	kind: string;
-	amount: string;
-	rate: number;
-	txHash: string;
-};
-
-// --------------------------------------------------------------------------
-// Service
-
-export type SavingsStatus = {
-	chainId: ChainId;
-	updated: number;
-	module: Address;
-	balance: string;
 	interest: string;
-	save: string;
-	withdraw: string;
 	rate: number;
 	counter: {
-		interest: number;
-		rateChanged: number;
-		rateProposed: number;
 		save: number;
 		withdraw: number;
+		interest: number;
+		rateProposed: number;
+		rateChanged: number;
 	};
 };
 
-export type SavingsStatusMapping = {
-	[K in ChainId]: {
-		[key: SavingsStatus['module']]: SavingsStatus;
-	};
+export type ApiSavingsInfo = {
+	modules: SavingsModuleStatus[];
+	/** sum over all modules, excluding interest not collected yet */
+	totalBalance: string;
+	totalInterest: string;
+	/** share of the ZCHF supply of all chains that is in savings */
+	ratioOfSupply: number;
 };
 
 export type SavingsBalance = {
-	chainId: ChainId;
-	account: Address;
-	module: Address;
-	balance: string;
+	chainId: number;
+	module: string;
+	account: string;
 	created: number;
 	updated: number;
-	interest: string;
+	balance: string;
 	save: string;
 	withdraw: string;
+	interest: string;
 	counter: {
 		save: number;
-		interest: number;
 		withdraw: number;
+		interest: number;
 	};
 };
 
-export type SavingsBalanceChainIdMapping = {
-	[K in ChainId]: {
-		[key in SavingsBalance['module'] | SavingsBalanceQuery['module']]: SavingsBalance;
-	};
+export type ApiSavingsAccounts = {
+	items: SavingsBalance[];
+	next: string | null;
 };
 
-export type SavingsBalanceAccountMapping = {
-	[key in SavingsBalance['account'] | SavingsBalanceQuery['account']]: SavingsBalanceChainIdMapping;
+export type SavingsActivityQuery = {
+	chainId: number;
+	module: string;
+	account: string;
+	created: number;
+	blockheight: number;
+	count: number;
+	txHash: string;
+	kind: string;
+	amount: string;
+	rate: number;
+	save: string;
+	withdraw: string;
+	interest: string;
+	balance: string;
 };
 
-// --------------------------------------------------------------------------
-// Api
-export type ApiSavingsInfo = {
-	status: SavingsStatusMapping;
-	totalBalance: number;
-	ratioOfSupply: number;
-	totalInterest: number;
+export type ApiSavingsActivity = {
+	items: SavingsActivityQuery[];
+	next: string | null;
 };
 
-export type ApiSavingsBalance = SavingsBalanceChainIdMapping;
-
-export type ApiSavingsRanked = SavingsBalance[];
-
-export type ApiSavingsActivity = SavingsActivityQuery[];
+export type SavingsFilter = {
+	account?: string;
+	chainId?: number;
+	module?: string;
+};

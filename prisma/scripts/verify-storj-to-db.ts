@@ -26,13 +26,12 @@ interface VerificationResult {
 	priceHistory: number;
 	priceRatio: number;
 	telegramGroups: number;
-	ecosystemSupply: number;
 }
 
 async function checkStorj(): Promise<VerificationResult> {
 	console.log('📦 Checking Storj S3...\n');
 
-	const result: VerificationResult = { prices: 0, priceHistory: 0, priceRatio: 0, telegramGroups: 0, ecosystemSupply: 0 };
+	const result: VerificationResult = { prices: 0, priceHistory: 0, priceRatio: 0, telegramGroups: 0 };
 
 	try {
 		const prices = await storj.read('/prices.query.json');
@@ -97,25 +96,13 @@ async function checkStorj(): Promise<VerificationResult> {
 		console.log(`   ❌ telegram.groups.json: Error reading`);
 	}
 
-	try {
-		const ecosystem = await storj.read('/ecosystem.totalSupply.json');
-		if (!ecosystem.messageError && ecosystem.data) {
-			result.ecosystemSupply = Object.keys(ecosystem.data).length;
-			console.log(`   🌐 ecosystem.totalSupply.json:  ${result.ecosystemSupply} timestamp entries`);
-		} else {
-			console.log(`   ⚠️  ecosystem.totalSupply.json: Not found or error`);
-		}
-	} catch (e) {
-		console.log(`   ❌ ecosystem.totalSupply.json: Error reading`);
-	}
-
 	return result;
 }
 
 async function checkDatabase(): Promise<VerificationResult> {
 	console.log('\n🗄️  Checking PostgreSQL Database...\n');
 
-	const result: VerificationResult = { prices: 0, priceHistory: 0, priceRatio: 0, telegramGroups: 0, ecosystemSupply: 0 };
+	const result: VerificationResult = { prices: 0, priceHistory: 0, priceRatio: 0, telegramGroups: 0 };
 
 	try {
 		result.prices = await prisma.priceCache.count();
@@ -129,9 +116,6 @@ async function checkDatabase(): Promise<VerificationResult> {
 
 		result.telegramGroups = await prisma.telegramGroup.count();
 		console.log(`   💬 telegram_groups:         ${result.telegramGroups} groups`);
-
-		result.ecosystemSupply = await prisma.ecosystemSupply.count();
-		console.log(`   🌐 ecosystem_supply:        ${result.ecosystemSupply} timestamp entries`);
 	} catch (error) {
 		console.error(`   ❌ Database query error:`, error.message);
 	}
@@ -150,7 +134,6 @@ function printComparison(storj: VerificationResult, db: VerificationResult) {
 		{ label: 'Price History (daily)',       storj: storj.priceHistory,   db: db.priceHistory   },
 		{ label: 'Price Ratio (daily)',         storj: storj.priceRatio,     db: db.priceRatio     },
 		{ label: 'Telegram Groups',             storj: storj.telegramGroups, db: db.telegramGroups },
-		{ label: 'Ecosystem Supply',            storj: storj.ecosystemSupply,db: db.ecosystemSupply},
 	];
 
 	for (const row of rows) {

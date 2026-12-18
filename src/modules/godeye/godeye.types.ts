@@ -67,7 +67,15 @@ export type GodEyeGraph = {
 	focus?: string;
 };
 
-export type GodEyeTimelinePoint = { t: number; supply: number; holders: number; volume: number; minted: number; burned: number; transfers: number };
+export type GodEyeTimelinePoint = {
+	t: number;
+	supply: number;
+	holders: number;
+	volume: number;
+	minted: number;
+	burned: number;
+	transfers: number;
+};
 
 export type GodEyeHolder = { address: string; label: string | null; kind: GodEyeKind; balance: number; share: number; since: number };
 

@@ -1,321 +1,135 @@
-import { gql } from '@apollo/client/core';
-import { Injectable, Logger } from '@nestjs/common';
-import { EcosystemFrankencoinService } from 'modules/ecosystem/ecosystem.frankencoin.service';
-import {
-	ApiSavingsActivity,
-	ApiSavingsBalance,
-	ApiSavingsInfo,
-	ApiSavingsRanked,
-	SavingsActivityQuery,
-	SavingsBalance,
-	SavingsBalanceChainIdMapping,
-	SavingsBalanceQuery,
-	SavingsStatusMapping,
-	SavingsStatusQuery,
-} from './savings.core.types';
-import { PONDER_CLIENT } from 'app.config';
+import { Injectable } from '@nestjs/common';
+import { ADDRESS } from '@frankencoin/zchf';
+import { IndexerClient } from 'core/indexer/indexer.client';
+import { IndexerStore } from 'core/indexer/indexer.store';
 import { formatFloat, normalizeAddress } from 'utils/format';
 import { TtlCache } from 'utils/ttl-cache';
-import { Address } from 'viem';
+import {
+	ApiSavingsAccounts,
+	ApiSavingsActivity,
+	ApiSavingsInfo,
+	SavingsBalance,
+	SavingsFilter,
+	SavingsModuleStatus,
+} from './savings.core.types';
 
 @Injectable()
 export class SavingsCoreService {
-	private readonly logger = new Logger(this.constructor.name);
-	private fetchedStatus: SavingsStatusMapping = {} as SavingsStatusMapping;
-	private fetchedRanked: SavingsBalance[] = [];
-	private activityCache = new TtlCache<ApiSavingsActivity>(1 * 60 * 1000);
-	private balanceCache = new TtlCache<ApiSavingsBalance>(1 * 60 * 1000);
+	private readonly activityCache = new TtlCache<ApiSavingsActivity>(60 * 1000);
 
-	constructor(private readonly fc: EcosystemFrankencoinService) {}
+	constructor(
+		private readonly store: IndexerStore,
+		private readonly indexer: IndexerClient
+	) {}
 
 	getInfo(): ApiSavingsInfo {
-		const totalBalance = Object.values(this.fetchedStatus).reduce((a, b) => {
-			const modules = Object.values(b).reduce((a, b) => a + formatFloat(BigInt(b.balance)), 0);
-			return a + modules;
-		}, 0);
-		const totalInterest = Object.values(this.fetchedStatus).reduce((a, b) => {
-			const modules = Object.values(b).reduce((a, b) => a + formatFloat(BigInt(b.interest)), 0);
-			return a + modules;
-		}, 0);
+		return this.store.derive('savings.info', ['savingsStatuss', 'eRC20Statuss'], () => {
+			const modules: SavingsModuleStatus[] = this.store
+				.rows('savingsStatuss')
+				.map((r) => ({
+					chainId: r.chainId,
+					module: r.module,
+					updated: Number(r.updated),
+					balance: r.balance,
+					save: r.save,
+					withdraw: r.withdraw,
+					interest: r.interest,
+					rate: r.rate,
+					counter: {
+						save: Number(r.counterSave),
+						withdraw: Number(r.counterWithdraw),
+						interest: Number(r.counterInterest),
+						rateProposed: Number(r.counterRateProposed),
+						rateChanged: Number(r.counterRateChanged),
+					},
+				}))
+				.sort((a, b) => a.chainId - b.chainId || a.module.localeCompare(b.module));
 
-		const totalSupply = this.fc.getEcosystemFrankencoinInfo().token.supply;
-		const ratioOfSupply: number = totalBalance / totalSupply;
+			const totalBalance = modules.reduce((sum, m) => sum + BigInt(m.balance), 0n);
+			const totalInterest = modules.reduce((sum, m) => sum + BigInt(m.interest), 0n);
+
+			const zchf = new Set(
+				Object.entries(ADDRESS as Record<string, { frankencoin?: string; ccipBridgedFrankencoin?: string }>).map(
+					([chainId, a]) => `${chainId}:${normalizeAddress(a.frankencoin ?? a.ccipBridgedFrankencoin)}`
+				)
+			);
+			const supply = this.store
+				.rows('eRC20Statuss')
+				.filter((t) => zchf.has(`${t.chainId}:${t.token}`))
+				.reduce((sum, t) => sum + BigInt(t.supply), 0n);
+
+			return {
+				modules,
+				totalBalance: totalBalance.toString(),
+				totalInterest: totalInterest.toString(),
+				ratioOfSupply: supply > 0n ? formatFloat(totalBalance) / formatFloat(supply) : 0,
+			};
+		});
+	}
+
+	/** accounts with a balance, biggest first */
+	getAccounts({ account, chainId, module }: SavingsFilter, limit: number, offset: number): ApiSavingsAccounts {
+		const rows = this.getRanked().filter(
+			(r) =>
+				(account === undefined || r.account === account) &&
+				(chainId === undefined || r.chainId === chainId) &&
+				(module === undefined || r.module === module)
+		);
 
 		return {
-			status: this.fetchedStatus,
-			totalBalance,
-			ratioOfSupply,
-			totalInterest,
+			items: rows.slice(offset, offset + limit),
+			next: offset + limit < rows.length ? String(offset + limit) : null,
 		};
 	}
 
-	getRanked(): ApiSavingsRanked {
-		return this.fetchedRanked;
+	getRanked(): SavingsBalance[] {
+		return this.store.derive('savings.ranked', ['savingsMappings'], () =>
+			this.store
+				.rows('savingsMappings')
+				.filter((r) => BigInt(r.balance) > 0n)
+				.map((r) => ({ row: r, balance: BigInt(r.balance) }))
+				.sort((a, b) => (a.balance < b.balance ? 1 : a.balance > b.balance ? -1 : 0))
+				.map(({ row }) => ({
+					chainId: row.chainId,
+					module: row.module,
+					account: row.account,
+					created: Number(row.created),
+					updated: Number(row.updated),
+					balance: row.balance,
+					save: row.save,
+					withdraw: row.withdraw,
+					interest: row.interest,
+					counter: {
+						save: Number(row.counterSave),
+						withdraw: Number(row.counterWithdraw),
+						interest: Number(row.counterInterest),
+					},
+				}))
+		);
 	}
 
-	async getBalance(account: Address): Promise<ApiSavingsBalance> {
-		return this.balanceCache.getOrCompute(normalizeAddress(account), () => this.fetchBalance(account));
-	}
+	/** newest first */
+	getActivity({ account, chainId, module }: SavingsFilter, limit: number, after?: string): Promise<ApiSavingsActivity> {
+		const key = JSON.stringify([account, chainId, module, limit, after]);
 
-	private async fetchBalance(account: Address): Promise<ApiSavingsBalance> {
-		this.logger.debug('getting getBalance');
-		const response = await PONDER_CLIENT.query<{
-			savingsMappings: {
-				items: SavingsBalanceQuery[];
-			};
-		}>({
-			fetchPolicy: 'no-cache',
-			query: gql`
-				query {
-					savingsMappings(where: { balance_gt: "0", account: "${account}" }, orderBy: "balance", orderDirection: "DESC", limit: 1000) {
-						items {
-							account
-							balance
-							chainId
-							counterInterest
-							counterSave
-							counterWithdraw
-							created
-							interest
-							module
-							save
-							updated
-							withdraw
-						}
-					}
-				}
-			`,
-		});
-
-		if (!response.data || !response.data.savingsMappings?.items) {
-			this.logger.warn('No savingsMappings data found.');
-			return {} as ApiSavingsBalance;
-		}
-
-		const data = response.data.savingsMappings.items;
-
-		const list: SavingsBalanceChainIdMapping = {} as SavingsBalanceChainIdMapping;
-		for (const r of data) {
-			// make object available, chainId -> balance
-			if (list[r.chainId] == undefined) list[r.chainId] = {};
-
-			// set state and overwrite type conform
-			const data: SavingsBalance = {
-				chainId: r.chainId,
-				account: r.account,
-				module: r.module,
-				balance: r.balance,
-				created: parseInt(r.created as any),
-				updated: parseInt(r.updated as any),
-				save: r.save,
-				interest: r.interest,
-				withdraw: r.withdraw,
-				counter: {
-					save: parseInt(r.counterSave as any),
-					interest: parseInt(r.counterInterest as any),
-					withdraw: parseInt(r.counterWithdraw as any),
-				},
-			};
-
-			list[r.chainId][r.module] = data;
-		}
-
-		return list;
-	}
-
-	async getActivity(account: Address): Promise<ApiSavingsActivity> {
-		return this.activityCache.getOrCompute(normalizeAddress(account), () => this.fetchActivity(account));
-	}
-
-	private async fetchActivity(account: Address): Promise<ApiSavingsActivity> {
-		this.logger.debug('getting getActivity');
-		const response = await PONDER_CLIENT.query<{
-			savingsActivitys: {
-				items: SavingsActivityQuery[];
-			};
-		}>({
-			fetchPolicy: 'no-cache',
-			query: gql`
-				query {
-					savingsActivitys(where: { account: "${account}" }, orderBy: "created", orderDirection: "DESC", limit: 1000) {
-						items {
-							account
-							amount
-							balance
-							blockheight
-							chainId
-							count
-							created
-							interest
-							kind
-							module
-							rate
-							save
-							txHash
-							withdraw
-						}
-					}
-				}
-			`,
-		});
-
-		if (!response.data || !response.data.savingsActivitys?.items) {
-			this.logger.warn('No savingsActivitys data found.');
-			return {} as ApiSavingsActivity;
-		}
-
-		const data = response.data.savingsActivitys.items;
-
-		const list: SavingsActivityQuery[] = [];
-		for (const r of data) {
-			// set state and overwrite type conform
-			list.push({
-				chainId: r.chainId,
-				account: r.account,
-				module: r.module,
-				created: parseInt(r.created as any),
-				blockheight: parseInt(r.blockheight as any),
-				count: parseInt(r.count as any),
-				balance: r.balance,
-				save: r.save,
-				interest: r.interest,
-				withdraw: r.withdraw,
-				kind: r.kind,
-				amount: r.amount,
-				rate: r.rate,
-				txHash: r.txHash,
+		return this.activityCache.getOrCompute(key, async () => {
+			const page = await this.indexer.page('savingsActivitys', {
+				where: { account, chainId, module },
+				orderBy: 'created',
+				orderDirection: 'desc',
+				limit,
+				after,
 			});
-		}
 
-		return list;
-	}
-
-	async updateSavingsStatus() {
-		this.logger.debug('Updating savings status');
-		const response = await PONDER_CLIENT.query<{
-			savingsStatuss: {
-				items: SavingsStatusQuery[];
+			return {
+				items: page.items.map((r) => ({
+					...r,
+					created: Number(r.created),
+					blockheight: Number(r.blockheight),
+					count: Number(r.count),
+				})),
+				next: page.hasNextPage ? page.endCursor : null,
 			};
-		}>({
-			fetchPolicy: 'no-cache',
-			query: gql`
-				query {
-					savingsStatuss(orderBy: "updated", orderDirection: "DESC", limit: 1000) {
-						items {
-							balance
-							chainId
-							counterInterest
-							counterRateChanged
-							counterRateProposed
-							counterSave
-							counterWithdraw
-							interest
-							module
-							rate
-							save
-							updated
-							withdraw
-						}
-					}
-				}
-			`,
 		});
-
-		if (!response.data || !response.data.savingsStatuss?.items) {
-			this.logger.warn('No savingsStatuss data found.');
-			return;
-		}
-
-		const d = response.data.savingsStatuss.items;
-
-		const list: SavingsStatusMapping = {} as SavingsStatusMapping;
-		for (const r of d) {
-			// make object available
-			if (list[r.chainId] == undefined) list[r.chainId] = {};
-
-			// set state and overwrite type conform
-			list[r.chainId][r.module] = {
-				chainId: r.chainId,
-				updated: parseInt(r.updated as any),
-				module: r.module,
-				balance: r.balance,
-				interest: r.interest,
-				save: r.save,
-				withdraw: r.withdraw,
-				rate: r.rate,
-				counter: {
-					interest: parseInt(r.counterInterest as any),
-					rateChanged: parseInt(r.counterRateChanged as any),
-					rateProposed: parseInt(r.counterRateProposed as any),
-					save: parseInt(r.counterSave as any),
-					withdraw: parseInt(r.counterWithdraw as any),
-				},
-			};
-		}
-
-		this.fetchedStatus = list;
-	}
-
-	async updateSavingsRank() {
-		this.logger.debug('Updating updateSavingsRank');
-		const response = await PONDER_CLIENT.query<{
-			savingsMappings: {
-				items: SavingsBalanceQuery[];
-			};
-		}>({
-			fetchPolicy: 'no-cache',
-			query: gql`
-				query {
-					savingsMappings(where: { balance_gt: "0" }, orderBy: "balance", orderDirection: "DESC", limit: 20) {
-						items {
-							account
-							balance
-							chainId
-							counterInterest
-							counterSave
-							counterWithdraw
-							created
-							interest
-							module
-							save
-							updated
-							withdraw
-						}
-					}
-				}
-			`,
-		});
-
-		if (!response.data || !response.data.savingsMappings?.items) {
-			this.logger.warn('No savingsMappings data found.');
-			return;
-		}
-
-		const d = response.data.savingsMappings.items;
-
-		const ranked: SavingsBalance[] = [];
-		for (const r of d) {
-			// set state and overwrite type conform
-			const data: SavingsBalance = {
-				chainId: r.chainId,
-				account: r.account,
-				module: r.module,
-				balance: r.balance,
-				created: parseInt(r.created as any),
-				updated: parseInt(r.updated as any),
-				save: r.save,
-				interest: r.interest,
-				withdraw: r.withdraw,
-				counter: {
-					save: parseInt(r.counterSave as any),
-					interest: parseInt(r.counterInterest as any),
-					withdraw: parseInt(r.counterWithdraw as any),
-				},
-			};
-
-			ranked.push(data);
-		}
-
-		this.fetchedRanked = ranked;
 	}
 }

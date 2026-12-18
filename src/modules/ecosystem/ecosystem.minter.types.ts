@@ -2,13 +2,13 @@ import { ChainId } from '@frankencoin/zchf';
 import { Address } from 'viem';
 
 // --------------------------------------------------------------------------
-// Ponder return types
+// Api
 export type MinterQuery = {
 	chainId: ChainId;
 	txHash: string;
 	minter: Address;
 	applicationPeriod: number;
-	applicationFee: number;
+	applicationFee: string;
 	applyMessage: string;
 	applyDate: number;
 	suggestor: Address;
@@ -16,23 +16,4 @@ export type MinterQuery = {
 	denyDate: number | null;
 	denyTxHash: string | null;
 	vetor: Address | null;
-};
-
-// --------------------------------------------------------------------------
-// Service
-export type MinterQueryObjectArray = {
-	[key: Address]: MinterQuery;
-};
-
-// --------------------------------------------------------------------------
-// Api
-export type ApiMinterListing = {
-	num: number;
-	list: MinterQuery[];
-};
-
-export type ApiMinterMapping = {
-	num: number;
-	addresses: Address[];
-	map: MinterQueryObjectArray;
 };

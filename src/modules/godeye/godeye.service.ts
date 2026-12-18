@@ -1,6 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { gql } from '@apollo/client/core';
-import { PONDER_CLIENT } from 'app.config';
+import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { IndexerClient } from 'core/indexer/indexer.client';
 import { GodEyeLedgerService, TokenLedger } from './godeye.ledger.service';
 import { GodEyeLabelsService } from './godeye.labels.service';
 import {
@@ -23,7 +22,19 @@ import {
 
 const DUST = 0.005; // below half a rappen an account does not count as holder
 const DAY = 86400;
-const KINDS: GodEyeKind[] = ['mint', 'wallet', 'position', 'minter', 'savings', 'equity', 'bridge', 'dex', 'exchange', 'contract', 'others'];
+const KINDS: GodEyeKind[] = [
+	'mint',
+	'wallet',
+	'position',
+	'minter',
+	'savings',
+	'equity',
+	'bridge',
+	'dex',
+	'exchange',
+	'contract',
+	'others',
+];
 
 export type GraphQuery = {
 	token?: string;
@@ -44,12 +55,14 @@ export class GodEyeService {
 
 	constructor(
 		private readonly ledgers: GodEyeLedgerService,
-		private readonly labels: GodEyeLabelsService
+		private readonly labels: GodEyeLabelsService,
+		private readonly indexer: IndexerClient
 	) {}
 
 	// ------------------------------------------------------------------ helpers
 	private ledger(token?: string, chainId?: number): TokenLedger {
 		const l = this.ledgers.resolve(token, chainId);
+		if (!l && !this.ledgers.ledgers.size) throw new ServiceUnavailableException('The transfer ledgers are not loaded yet');
 		if (!l) throw new NotFoundException(`Token ledger not available (yet): ${token || 'ZCHF'}. The indexer sync may still be running.`);
 		return l;
 	}
@@ -612,59 +625,35 @@ export class GodEyeService {
 	}
 
 	/** the raw transfers behind one day (or any window) of an address, optionally narrowed to one counterparty; the ledger keeps no tx hashes so they come from the indexer */
-	async getTransfers(address: string, token?: string, chainId?: number, from?: number, to?: number, peer?: string): Promise<GodEyeTransfers> {
+	async getTransfers(
+		address: string,
+		token?: string,
+		chainId?: number,
+		from?: number,
+		to?: number,
+		peer?: string
+	): Promise<GodEyeTransfers> {
 		const l = this.ledger(token, chainId);
 		const a = address.toLowerCase();
 		if (!/^0x[0-9a-f]{40}$/.test(a)) throw new BadRequestException('Invalid address');
 		const p = peer ? peer.toLowerCase() : undefined;
 		if (p && !/^0x[0-9a-f]{40}$/.test(p)) throw new BadRequestException('Invalid peer');
-		if (from === undefined || to === undefined || !(to > from) || to - from > 366 * DAY) throw new BadRequestException('from/to must be unix seconds spanning at most one year');
+		if (from === undefined || to === undefined || !(to > from) || to - from > 366 * DAY)
+			throw new BadRequestException('from/to must be unix seconds spanning at most one year');
 
 		const LIMIT = 100;
-		const pair = async () => {
-			const r = await PONDER_CLIENT.query({
-				fetchPolicy: 'no-cache',
-				query: gql`
-					query ($chainId: Int!, $token: String!, $from: BigInt!, $to: BigInt!, $a: String!, $p: String!, $limit: Int!) {
-						eRC20Balances(
-							where: {
-								chainId: $chainId
-								token: $token
-								created_gte: $from
-								created_lt: $to
-								OR: [{ AND: [{ from: $a }, { to: $p }] }, { AND: [{ from: $p }, { to: $a }] }]
-							}
-							orderBy: "count"
-							orderDirection: "asc"
-							limit: $limit
-						) {
-							items { txHash created from to amount }
-						}
-					}
-				`,
-				variables: { chainId: l.chainId, token: l.token, from: String(Math.floor(from)), to: String(Math.floor(to)), a, p: p || '', limit: LIMIT + 1 },
+		const window = { chainId: l.chainId, token: l.token, created_gte: String(Math.floor(from)), created_lt: String(Math.floor(to)) };
+		const query = async (match: Record<string, unknown>[]) => {
+			const page = await this.indexer.page('eRC20Balances', {
+				where: { ...window, OR: match },
+				orderBy: 'count',
+				orderDirection: 'asc',
+				limit: LIMIT + 1,
 			});
-			return r.data.eRC20Balances.items;
+			return page.items;
 		};
-		const all = async () => {
-			const r = await PONDER_CLIENT.query({
-				fetchPolicy: 'no-cache',
-				query: gql`
-					query ($chainId: Int!, $token: String!, $from: BigInt!, $to: BigInt!, $a: String!, $limit: Int!) {
-						eRC20Balances(
-							where: { chainId: $chainId, token: $token, created_gte: $from, created_lt: $to, OR: [{ from: $a }, { to: $a }] }
-							orderBy: "count"
-							orderDirection: "asc"
-							limit: $limit
-						) {
-							items { txHash created from to amount }
-						}
-					}
-				`,
-				variables: { chainId: l.chainId, token: l.token, from: String(Math.floor(from)), to: String(Math.floor(to)), a, limit: LIMIT + 1 },
-			});
-			return r.data.eRC20Balances.items;
-		};
+		const pair = () => query([{ AND: [{ from: a }, { to: p }] }, { AND: [{ from: p }, { to: a }] }]);
+		const all = () => query([{ from: a }, { to: a }]);
 
 		let items = p ? await pair() : await all();
 		let peerMatched = true;
@@ -680,7 +669,7 @@ export class GodEyeService {
 			to,
 			peerMatched,
 			more,
-			transfers: items.slice(0, LIMIT).map((i: any) => {
+			transfers: items.slice(0, LIMIT).map((i) => {
 				const other = i.from.toLowerCase() === a ? i.to.toLowerCase() : i.from.toLowerCase();
 				const lab = this.labels.resolve(other, l.chainId);
 				return {
@@ -696,30 +685,15 @@ export class GodEyeService {
 	}
 
 	private async recentTransfers(l: TokenLedger, address: string) {
+		const a = address.toLowerCase();
 		try {
-			const r = await PONDER_CLIENT.query({
-				fetchPolicy: 'no-cache',
-				query: gql`
-					query ($chainId: Int!, $token: String!, $a: String!) {
-						eRC20Balances(
-							where: { chainId: $chainId, token: $token, OR: [{ from: $a }, { to: $a }] }
-							orderBy: "count"
-							orderDirection: "desc"
-							limit: 25
-						) {
-							items {
-								txHash
-								created
-								from
-								to
-								amount
-							}
-						}
-					}
-				`,
-				variables: { chainId: l.chainId, token: l.token, a: address.toLowerCase() },
+			const page = await this.indexer.page('eRC20Balances', {
+				where: { chainId: l.chainId, token: l.token, OR: [{ from: a }, { to: a }] },
+				orderBy: 'count',
+				orderDirection: 'desc',
+				limit: 25,
 			});
-			return r.data.eRC20Balances.items.map((i: any) => ({
+			return page.items.map((i) => ({
 				txHash: i.txHash,
 				t: Number(i.created),
 				from: i.from,
@@ -753,4 +727,3 @@ export class GodEyeService {
 		return out;
 	}
 }
-

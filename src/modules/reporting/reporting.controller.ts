@@ -1,6 +1,7 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Query } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Address, isAddress } from 'viem';
+import { parseInteger } from 'modules/ecosystem/ecosystem.params';
 import { ReportingService } from './reporting.service';
 import { ApiFpsYearlyRow, REPORTING_TOKENS, ReportingToken } from './reporting.types';
 
@@ -14,7 +15,7 @@ export class ReportingController {
 		summary: 'Get yearly FPS1/FCS attributable income for an address',
 		description:
 			'Returns: ApiFpsYearlyRow[], the yearly attributable income, year-end balance, and year-end ZCHF value for an address, computed ' +
-			"server-side from indexed FPS1 (Equity) and FCS balance/earnings history. Replaces the app's client-side ReportsFPSYearlyTable computation. " +
+			'the indexer from the FPS1 (Equity) and FCS balance and earnings history. ' +
 			"`token` selects fps1-only, fcs-only, or the combined position (default combined, since FCS's value tracks FPS1's price 1:1). " +
 			"`year` optionally filters to a single year; the current (in-progress) year's values reflect accrued amounts up to now.",
 	})
@@ -43,31 +44,16 @@ export class ReportingController {
 			example: [{ year: 2026, earnings: '1234500000000000000', balance: '1000000000000000000000', value: '1250000000000000000000' }],
 		},
 	})
-	@ApiResponse({
-		status: 200,
-		description: 'Invalid input error',
-		schema: { type: 'object', properties: { error: { type: 'string', example: 'Address not valid' } } },
-	})
 	async getYearly(
 		@Query('address') address: string,
 		@Query('token') token: string = 'combined',
 		@Query('year') year?: string
-	): Promise<ApiFpsYearlyRow[] | { error: string }> {
-		if (!isAddress(address)) {
-			return { error: 'Address not valid' };
-		}
+	): Promise<ApiFpsYearlyRow[]> {
+		if (!address || !isAddress(address, { strict: false })) throw new BadRequestException('Invalid address');
 		if (!REPORTING_TOKENS.includes(token as ReportingToken)) {
-			return { error: `Invalid token, expected one of: ${REPORTING_TOKENS.join(', ')}` };
+			throw new BadRequestException(`Invalid token, expected one of: ${REPORTING_TOKENS.join(', ')}`);
 		}
 
-		let parsedYear: number | undefined;
-		if (year !== undefined) {
-			parsedYear = Number(year);
-			if (!Number.isInteger(parsedYear)) {
-				return { error: 'Invalid year' };
-			}
-		}
-
-		return this.reporting.getFpsYearlyReport(address as Address, token as ReportingToken, parsedYear);
+		return this.reporting.getFpsYearlyReport(address as Address, token as ReportingToken, parseInteger('year', year));
 	}
 }

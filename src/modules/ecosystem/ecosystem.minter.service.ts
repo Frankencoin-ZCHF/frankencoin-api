@@ -1,89 +1,37 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { PONDER_CLIENT } from 'app.config';
-import { gql } from '@apollo/client/core';
-import { ApiMinterListing, MinterQuery } from './ecosystem.minter.types';
+import { ChainId } from '@frankencoin/zchf';
+import { Injectable } from '@nestjs/common';
+import { IndexerStore } from 'core/indexer/indexer.store';
+import { Address } from 'viem';
+import { MinterQuery } from './ecosystem.minter.types';
 
 @Injectable()
 export class EcosystemMinterService {
-	private readonly logger = new Logger(this.constructor.name);
-	private fetchedMinters: MinterQuery[] = [];
+	constructor(private readonly store: IndexerStore) {}
 
-	getMintersList(): ApiMinterListing {
-		const m = this.fetchedMinters;
-		return {
-			num: m.length,
-			list: m,
-		};
-	}
+	/** All minter proposals, newest first. Answers 503 until loaded. */
+	getMinters(chainId?: number): MinterQuery[] {
+		const minters = this.store.derive('ecosystem.minters', ['frankencoinMinters'], () =>
+			this.store
+				.rows('frankencoinMinters')
+				.map(
+					(m): MinterQuery => ({
+						chainId: m.chainId as ChainId,
+						txHash: m.txHash,
+						minter: m.minter as Address,
+						applicationPeriod: Number(m.applicationPeriod),
+						applicationFee: m.applicationFee,
+						applyMessage: m.applyMessage,
+						applyDate: Number(m.applyDate),
+						suggestor: m.suggestor as Address,
+						denyMessage: m.denyMessage,
+						denyDate: m.denyDate === null ? null : Number(m.denyDate),
+						denyTxHash: m.denyTxHash,
+						vetor: m.vetor as Address | null,
+					})
+				)
+				.sort((a, b) => b.applyDate - a.applyDate)
+		);
 
-	getMintersListChainId(chainId: number): ApiMinterListing {
-		const m = this.fetchedMinters.filter((m) => m.chainId == chainId);
-		return {
-			num: m.length,
-			list: m,
-		};
-	}
-
-	async updateMinters() {
-		this.logger.debug('Updating minters');
-		const minter = await PONDER_CLIENT.query<{
-			frankencoinMinters: {
-				items: MinterQuery[];
-			};
-		}>({
-			fetchPolicy: 'no-cache',
-			query: gql`
-				query {
-					frankencoinMinters(orderBy: "applyDate", orderDirection: "DESC", limit: 1000) {
-						items {
-							applicationFee
-							applicationPeriod
-							applyDate
-							applyMessage
-							chainId
-							denyDate
-							denyMessage
-							denyTxHash
-							minter
-							suggestor
-							txHash
-							vetor
-						}
-					}
-				}
-			`,
-		});
-
-		if (!minter.data || !minter.data.frankencoinMinters) {
-			this.logger.warn('No minters found.');
-			return;
-		}
-
-		const list: MinterQuery[] = [];
-		for (const m of minter.data.frankencoinMinters.items) {
-			list.push({
-				chainId: m.chainId,
-				txHash: m.txHash,
-				minter: m.minter,
-				applicationPeriod: parseInt(m.applicationPeriod as any),
-				applicationFee: m.applicationFee,
-				applyMessage: m.applyMessage,
-				applyDate: parseInt(m.applyDate as any),
-				suggestor: m.suggestor,
-				denyMessage: m.denyMessage,
-				denyDate: parseInt(m.denyDate as any),
-				denyTxHash: m.denyTxHash,
-				vetor: m.vetor,
-			});
-		}
-
-		const a = list.length;
-		const b = this.fetchedMinters.length;
-		const isDiff = a !== b;
-
-		if (isDiff) this.logger.log(`Minters merging, from ${b} to ${a} entries`);
-		this.fetchedMinters = list;
-
-		return list;
+		return chainId === undefined ? minters : minters.filter((m) => m.chainId === chainId);
 	}
 }

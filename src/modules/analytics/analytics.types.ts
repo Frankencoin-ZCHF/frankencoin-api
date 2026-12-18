@@ -1,6 +1,3 @@
-// --------------------------------------------------------------------------
-// Ponder return types
-
 import { Address } from 'viem';
 
 // --------------------------------------------------------------------------
@@ -36,56 +33,46 @@ export type AnalyticsProfitLossLog = {
 	chainId: number;
 	minter: Address;
 	created: number;
-	count: number;
+	count: number; // per chain
 	kind: string;
-	amount: bigint;
-	profits: bigint;
-	losses: bigint;
-	perFPS: bigint;
-};
-
-export type AnalyticsTransactionLog = {
-	chainId: number;
-	count: number;
-	timestamp: string;
-	kind: string;
-	amount: bigint;
-	txHash: string;
-
-	totalInflow: bigint;
-	totalOutflow: bigint;
-	totalEquity: bigint;
-	totalSavings: bigint;
-
-	fpsTotalSupply: bigint;
-	fpsPrice: bigint;
-
-	realizedNetEarnings: bigint;
-	earningsPerFPS: bigint;
+	amount: string;
+	profits: string; // accumulated, per chain
+	losses: string; // accumulated, per chain
+	perFPS: string;
 };
 
 export type AnalyticsDailyLog = {
 	date: string;
-	timestamp: string;
+	timestamp: number;
+
+	totalInflow: string;
+	totalOutflow: string;
+	totalEquity: string;
+	totalSavings: string;
+
+	fpsTotalSupply: string;
+	fpsPrice: string;
+
+	realizedNetEarnings: string;
+	earningsPerFPS: string;
+};
+
+export type AnalyticsEquityTrade = {
+	chainId: number;
+	kind: 'Invested' | 'Redeemed';
+	trader: Address;
+	amount: string; // ZCHF
+	shares: string; // FPS
+	price: string; // FPS price after the trade
+	created: number;
 	txHash: string;
-
-	totalInflow: bigint;
-	totalOutflow: bigint;
-	totalEquity: bigint;
-	totalSavings: bigint;
-
-	fpsTotalSupply: bigint;
-	fpsPrice: bigint;
-
-	realizedNetEarnings: bigint;
-	earningsPerFPS: bigint;
 };
 
 // --------------------------------------------------------------------------
 // Api
 export type ApiAnalyticsProfitLossLog = {
-	num: number;
-	logs: AnalyticsProfitLossLog[];
+	items: AnalyticsProfitLossLog[];
+	next: string | null;
 };
 
 export type ApiAnalyticsCollateralExposure = {
@@ -125,20 +112,7 @@ export type ApiAnalyticsFpsEarnings = {
 	otherLossClaims: number;
 };
 
-export type AnalyticsMintingRevenueDaily = {
-	chainId: number;
-	date: string;
-	hub: string;
-	kind: string;
-	timestamp: string;
-	excessProfit: string;
-	reserveReleased: string;
-	lossCovered: string;
-	count: string;
-};
-
 export type ApiMintingRevenue = {
-	num: number;
 	// totals in ZCHF per kind: net = excessProfit + reserveReleased - lossCovered
 	totals: Record<
 		'Challenge' | 'ForcedSale',
@@ -156,19 +130,4 @@ export type ApiMintingRevenue = {
 		net: number;
 		count: number;
 	}[];
-};
-
-export type ApiTransactionLog = {
-	num: number;
-	logs: AnalyticsTransactionLog[];
-	pageInfo: {
-		startCursor: string;
-		endCursor: string;
-		hasNextPage: boolean;
-	};
-};
-
-export type ApiDailyLog = {
-	num: number;
-	logs: AnalyticsDailyLog[];
 };

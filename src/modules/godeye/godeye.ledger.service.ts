@@ -1,8 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { Interval } from '@nestjs/schedule';
-import { gql } from '@apollo/client/core';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ADDRESS } from '@frankencoin/zchf';
-import { PONDER_CLIENT } from 'app.config';
+import { IndexerClient } from 'core/indexer/indexer.client';
+import { IndexerStore } from 'core/indexer/indexer.store';
 import { GodEyeTokenInfo } from './godeye.types';
 
 export const ZERO = '0x0000000000000000000000000000000000000000';
@@ -36,6 +35,8 @@ export class TokenLedger {
 	via: Uint8Array;
 
 	lastCount = 0n;
+	/** transaction of the row at `lastCount`, to notice a reorg or a new deployment */
+	lastTx = '';
 	/** indexer transfer counter we are syncing towards */
 	target = 0;
 	syncedAt = 0;
@@ -105,22 +106,32 @@ export class TokenLedger {
 }
 
 @Injectable()
-export class GodEyeLedgerService {
+export class GodEyeLedgerService implements OnModuleInit {
 	private readonly logger = new Logger(this.constructor.name);
 
 	readonly ledgers = new Map<string, TokenLedger>();
 	readonly addrs: string[] = [ZERO];
 	private readonly addrIdx = new Map<string, number>([[ZERO, 0]]);
-	/** mint/burn tx -> position, so ledger can route mint -> position -> owner */
-	private readonly positionTx = new Map<string, string>();
+	/** "chainId:txHash" of a mint/burn -> position, so the ledger can route mint -> position -> owner */
+	private positionTx = new Map<string, string>();
+	/** newest minting update held in `positionTx`, per chain */
+	private positionsUntil = new Map<number, number>();
 
 	private syncing = false;
 	private lastRun = 0;
 	private lastError: string | null = null;
 	private phase: 'idle' | 'positions' | 'ledgers' = 'idle';
 
-	constructor() {
-		setTimeout(() => this.sync().catch((e) => this.logger.error(`Initial sync failed: ${e?.message || e}`)), 4000);
+	constructor(
+		private readonly store: IndexerStore,
+		private readonly indexer: IndexerClient
+	) {}
+
+	onModuleInit() {
+		// not awaited: the first sync is long and must not hold up the store
+		this.store.onChange((changed) => {
+			if (changed.has('eRC20Statuss') || changed.has('mintingUpdates')) void this.sync();
+		});
 	}
 
 	// ---------------------------------------------------------------- address table
@@ -192,28 +203,14 @@ export class GodEyeLedgerService {
 	}
 
 	// ---------------------------------------------------------------- sync
-	/** indexer queries with retry, a network blip must not abort a 150k row sync (progress is resumable anyway) */
-	private async query(options: Parameters<typeof PONDER_CLIENT.query>[0], tries = 4): Promise<any> {
-		for (let i = 1; ; i++) {
-			try {
-				return await PONDER_CLIENT.query(options);
-			} catch (e) {
-				if (i >= tries) throw e;
-				this.logger.warn(`Indexer request failed (${e?.message}), retry ${i}/${tries - 1}`);
-				await new Promise((r) => setTimeout(r, 1000 * i * i));
-			}
-		}
-	}
-
-	@Interval(60_000)
 	async sync() {
-		if (this.syncing) return;
+		if (this.syncing || !this.store.isLoaded('eRC20Statuss', 'mintingUpdates')) return;
 		this.syncing = true;
 		try {
 			this.phase = 'positions';
-			await this.syncPositionTx();
+			this.addPositions(this.store.rows('mintingUpdates'));
 			this.phase = 'ledgers';
-			const status = await this.fetchStatus();
+			const status = this.store.rows('eRC20Statuss').map((s) => ({ chainId: s.chainId, token: s.token, balance: Number(s.balance) }));
 			// register all ledgers up front so progress covers the full workload
 			for (const s of status) {
 				const key = `${s.chainId}:${s.token}`;
@@ -224,14 +221,10 @@ export class GodEyeLedgerService {
 			status.sort((a, b) => rank(a) - rank(b) || b.balance - a.balance);
 
 			for (const s of status) {
-				const symbol = this.symbolOf(s.chainId, s.token);
 				const key = `${s.chainId}:${s.token}`;
-				let ledger = this.ledgers.get(key);
-				if (!ledger) {
-					ledger = new TokenLedger(s.chainId, s.token, symbol);
-					this.ledgers.set(key, ledger);
-				}
-				if (ledger.lastCount >= BigInt(s.balance)) {
+				const ledger = this.ledgers.get(key);
+				// a counter below ours is either a lagging snapshot or a rewind, syncLedger tells them apart
+				if (ledger.lastCount === BigInt(s.balance)) {
 					ledger.syncedAt = Math.floor(Date.now() / 1000);
 					continue;
 				}
@@ -248,6 +241,24 @@ export class GodEyeLedgerService {
 		}
 	}
 
+	private reset(ledger: TokenLedger): TokenLedger {
+		this.logger.warn(`Reloading ledger ${ledger.symbol}@${ledger.chainId}`);
+		const next = new TokenLedger(ledger.chainId, ledger.token, ledger.symbol);
+		next.target = ledger.target;
+		// keeps cached views from mistaking the new content for the old one
+		next.version = ledger.version + 1;
+		this.ledgers.set(next.key, next);
+		return next;
+	}
+
+	private addPositions(updates: readonly { chainId: number; txHash: string; position: string; created: string }[]) {
+		for (const u of updates) {
+			this.positionTx.set(`${u.chainId}:${u.txHash}`, u.position);
+			const created = Number(u.created);
+			if (!(this.positionsUntil.get(u.chainId) >= created)) this.positionsUntil.set(u.chainId, created);
+		}
+	}
+
 	private symbolOf(chainId: number, token: string): string {
 		const chain = (ADDRESS as any)[chainId];
 		if (!chain) return token.slice(0, 8);
@@ -259,84 +270,51 @@ export class GodEyeLedgerService {
 		return chainId === 1 ? token.slice(0, 8) : 'ZCHF';
 	}
 
-	private async fetchStatus(): Promise<{ chainId: number; token: string; balance: number }[]> {
-		const r = await this.query({
-			fetchPolicy: 'no-cache',
-			query: gql`
-				query {
-					eRC20Statuss(limit: 100) {
-						items {
-							chainId
-							token
-							balance
-						}
-					}
-				}
-			`,
-		});
-		return r.data.eRC20Statuss.items.map((i: any) => ({ chainId: i.chainId, token: i.token.toLowerCase(), balance: Number(i.balance) }));
-	}
-
-	private async syncPositionTx() {
-		const pull = async (entity: string) => {
-			let after: string | null = null;
-			do {
-				const r: any = await this.query({
-					fetchPolicy: 'no-cache',
-					query: gql(`
-						query($after: String) {
-							${entity}(orderBy: "created", orderDirection: "asc", limit: ${PAGE}, after: $after) {
-								items { txHash position }
-								pageInfo { hasNextPage endCursor }
-							}
-						}
-					`),
-					variables: { after },
-				});
-				const page = r.data[entity];
-				for (const it of page.items) this.positionTx.set(it.txHash.toLowerCase(), it.position.toLowerCase());
-				after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
-			} while (after);
-		};
-		await pull('mintingHubV1MintingUpdateV1s');
-		await pull('mintingHubV2MintingUpdateV2s');
-	}
-
-	private async syncLedger(ledger: TokenLedger) {
-		const before = ledger.n;
+	private async syncLedger(start: TokenLedger) {
+		let ledger = start;
+		let before = ledger.n;
 		const started = Date.now();
 		const isZchf = ledger.symbol === 'ZCHF';
+		let after: string | null = null;
+		// the row already held is fetched again and has to be unchanged
+		const from = ledger.lastCount;
+
 		for (;;) {
-			const r = await this.query({
-				fetchPolicy: 'no-cache',
-				query: gql`
-					query ($chainId: Int!, $token: String!, $cursor: BigInt!) {
-						eRC20Balances(
-							where: { chainId: $chainId, token: $token, count_gt: $cursor }
-							orderBy: "count"
-							orderDirection: "asc"
-							limit: ${PAGE}
-						) {
-							items {
-								count
-								txHash
-								created
-								from
-								to
-								amount
-							}
-						}
-					}
-				`,
-				variables: { chainId: ledger.chainId, token: ledger.token, cursor: ledger.lastCount.toString() },
+			const page = await this.indexer.page('eRC20Balances', {
+				where: { chainId: ledger.chainId, token: ledger.token, count_gte: String(from) },
+				orderBy: 'count',
+				orderDirection: 'asc',
+				after,
 			});
-			const items = r.data.eRC20Balances.items;
+			let items = page.items;
+
+			if (after === null && from > 0n) {
+				const held = items.find((it) => BigInt(it.count) === from);
+				if (held?.txHash !== ledger.lastTx) {
+					ledger = this.reset(ledger);
+					return this.syncLedger(ledger);
+				}
+				items = items.filter((it) => BigInt(it.count) > from);
+			}
+
+			// minting updates newer than the replicated ones
+			if (isZchf && items.length) {
+				const until = this.positionsUntil.get(ledger.chainId) ?? 0;
+				const mintOrBurn = items.some((it) => (it.from === ZERO || it.to === ZERO) && Number(it.created) > until);
+				if (mintOrBurn) {
+					this.addPositions(
+						await this.indexer.all('mintingUpdates', { where: { chainId: ledger.chainId, created_gt: String(until) } })
+					);
+				}
+			}
+
 			for (const it of items) {
-				const from = it.from.toLowerCase();
-				const to = it.to.toLowerCase();
+				const from = it.from;
+				const to = it.to;
 				const ts = Number(it.created);
 				const amount = Number(BigInt(it.amount)) / E18;
-				const position = isZchf && ledger.chainId === 1 && (from === ZERO || to === ZERO) ? this.positionTx.get(it.txHash.toLowerCase()) : undefined;
+				const position =
+					isZchf && (from === ZERO || to === ZERO) ? this.positionTx.get(`${ledger.chainId}:${it.txHash}`) : undefined;
 				if (position && from === ZERO) {
 					// mint: zero -> position -> recipient
 					const p = this.idOf(position);
@@ -351,10 +329,15 @@ export class GodEyeLedgerService {
 					ledger.push(ts, this.idOf(from), this.idOf(to), amount);
 				}
 				ledger.lastCount = BigInt(it.count);
+				ledger.lastTx = it.txHash;
 			}
-			if (items.length < PAGE) break;
+
+			if (!page.hasNextPage) break;
+			after = page.endCursor;
 		}
 		ledger.syncedAt = Math.floor(Date.now() / 1000);
-		this.logger.log(`Ledger ${ledger.symbol}@${ledger.chainId}: +${ledger.n - before} rows (${ledger.n} total, ${Date.now() - started}ms)`);
+		this.logger.log(
+			`Ledger ${ledger.symbol}@${ledger.chainId}: +${ledger.n - before} rows (${ledger.n} total, ${Date.now() - started}ms)`
+		);
 	}
 }

@@ -1,104 +1,41 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { gql } from '@apollo/client/core';
-import { PONDER_CLIENT } from 'app.config';
-import {
-	EcosystemQuery,
-	EcosystemERC20StatusQuery,
-	EcosystemFrankencoinKeyValues,
-	EcosystemFrankencoinMapping,
-	ApiEcosystemFrankencoinKeyValues,
-	ApiEcosystemFrankencoinInfo,
-	EcosystemERC20TotalSupply,
-	FrankencoinSupplyQueryObject,
-	FrankencoinSupplyQuery,
-} from './ecosystem.frankencoin.types';
+import { ADDRESS, ChainId, SupportedChainIds } from '@frankencoin/zchf';
+import { Injectable } from '@nestjs/common';
+import { IndexerStore } from 'core/indexer/indexer.store';
 import { PricesService } from 'modules/prices/prices.service';
-import { EcosystemFpsService } from './ecosystem.fps.service';
-import { EcosystemCollateralService } from './ecosystem.collateral.service';
-import { ADDRESS, ChainId, SupportedChainIds, SupportedChains } from '@frankencoin/zchf';
 import { formatFloat, normalizeAddress } from 'utils/format';
-import { Cron, CronExpression } from '@nestjs/schedule';
-import { Address, formatUnits } from 'viem';
-import { PrismaService } from 'core/database/prisma.service';
+import { mainnet } from 'viem/chains';
+import { EcosystemCollateralService } from './ecosystem.collateral.service';
+import { EcosystemFpsService } from './ecosystem.fps.service';
+import { buildSupplyHistory, sumEcosystem } from './ecosystem.frankencoin.math';
+import {
+	ApiEcosystemFrankencoinInfo,
+	ApiFrankencoinKeyValue,
+	ApiFrankencoinSupply,
+	EcosystemFrankencoin,
+} from './ecosystem.frankencoin.types';
+
+function zchfAddress(chainId: number): string | undefined {
+	const addresses = ADDRESS[chainId as ChainId] as { frankencoin?: string; ccipBridgedFrankencoin?: string } | undefined;
+	const address = chainId === mainnet.id ? addresses?.frankencoin : addresses?.ccipBridgedFrankencoin;
+	return address ? normalizeAddress(address) : undefined;
+}
 
 @Injectable()
 export class EcosystemFrankencoinService {
-	private readonly logger = new Logger(this.constructor.name);
-	private ecosystemFrankencoinKeyValues: EcosystemFrankencoinKeyValues;
-	private ecosystemFrankencoin: EcosystemFrankencoinMapping = {} as EcosystemFrankencoinMapping;
-	private ecosystemTotalSupply: FrankencoinSupplyQueryObject = {} as FrankencoinSupplyQueryObject;
-	private supplyFirstRun = true;
-
 	constructor(
-		private readonly prisma: PrismaService,
+		private readonly store: IndexerStore,
 		private readonly fpsService: EcosystemFpsService,
 		private readonly collService: EcosystemCollateralService,
 		private readonly pricesService: PricesService
-	) {
-		this.readBackupSupplyQuery();
+	) {}
+
+	isLoaded(): boolean {
+		return this.store.isLoaded('eRC20Statuss');
 	}
 
-	async readBackupSupplyQuery() {
-		if (!this.prisma.isEnabled()) {
-			this.logger.warn('Database disabled, skipping supply query restoration');
-			this.updateTotalSupply();
-			return;
-		}
-
-		this.logger.log(`Reading backup supply query from database`);
-
-		try {
-			const records = await this.prisma.ecosystemSupply.findMany({
-				orderBy: { updatedAt: 'desc' },
-			});
-
-			if (records) {
-				for (const i of records) {
-					this.ecosystemTotalSupply[String(i.timestamp)] = i.data;
-				}
-				this.logger.log(`Supply query state restored from database (${records.length} entries)`);
-			} else {
-				this.logger.warn('No supply data found in database, fetching fresh data');
-				this.updateTotalSupply();
-			}
-		} catch (error) {
-			this.logger.error('Failed to read supply data from database', error);
-			this.updateTotalSupply();
-		}
-	}
-
-	async writeBackupSupplyQuery(all = false) {
-		if (!this.prisma.isEnabled()) {
-			return;
-		}
-
-		try {
-			const timestamps = all
-				? Object.keys(this.ecosystemTotalSupply)
-				: Object.keys(this.ecosystemTotalSupply).slice(-3);
-
-			for (const timestamp of timestamps) {
-				await this.prisma.ecosystemSupply.upsert({
-					where: { timestamp: BigInt(timestamp) },
-					create: { timestamp: BigInt(timestamp), data: this.ecosystemTotalSupply[timestamp] as any },
-					update: { data: this.ecosystemTotalSupply[timestamp] as any },
-				});
-			}
-
-			this.logger.log(`Supply query backup stored to database (${timestamps.length} entries)`);
-		} catch (error) {
-			this.logger.error('Failed to write supply data to database', error);
-		}
-	}
-
-	getEcosystemFrankencoinKeyValues(): ApiEcosystemFrankencoinKeyValues {
-		return this.ecosystemFrankencoinKeyValues;
-	}
-
+	/** Does not throw while loading: `chains` is empty and the supply 0 until `isLoaded()`. */
 	getEcosystemFrankencoinInfo(): ApiEcosystemFrankencoinInfo {
-		const supply = Object.values(this.ecosystemFrankencoin).reduce((a, b) => {
-			return a + b.supply;
-		}, 0);
+		const chains = this.getChains();
 
 		return {
 			erc20: {
@@ -106,264 +43,52 @@ export class EcosystemFrankencoinService {
 				symbol: 'ZCHF',
 				decimals: 18,
 			},
-			chains: this.ecosystemFrankencoin,
+			chains,
 			token: {
 				usd: Object.values(this.pricesService.getPrices()).find((p) => p.symbol === 'ZCHF')?.price?.usd || 1,
-				supply,
+				supply: chains.reduce((sum, chain) => sum + chain.supply, 0),
 			},
 			fps: this.fpsService.getEcosystemFpsInfo()?.token,
 			tvl: this.collService.getCollateralStats()?.totalValueLocked ?? {},
 		};
 	}
 
-	getKeyValueItem(key: string) {
-		return this.ecosystemFrankencoinKeyValues?.[key];
+	/** Protocol totals, or those of one chain */
+	getKeyValues(chainId?: number): ApiFrankencoinKeyValue[] {
+		return [...sumEcosystem(this.store.rows('commonEcosystems'), chainId)]
+			.sort(([a], [b]) => a.localeCompare(b))
+			.map(([id, amount]) => ({ id, amount: amount.toString() }));
 	}
 
-	getTotalSupply() {
-		return this.ecosystemTotalSupply;
+	/** Daily ZCHF supply over all chains, ascending */
+	getTotalSupply(): ApiFrankencoinSupply[] {
+		return this.store.derive('ecosystem.supply', ['tokenSupplyDailys'], () =>
+			buildSupplyHistory(
+				this.store.rows('tokenSupplyDailys').filter((r) => r.token === zchfAddress(r.chainId)),
+				SupportedChainIds
+			)
+		);
 	}
 
-	async updateEcosystemKeyValues() {
-		this.logger.debug('Updating EcosystemKeyValues');
-		const response = await PONDER_CLIENT.query<{
-			commonEcosystems: {
-				items: EcosystemQuery[];
-			};
-		}>({
-			fetchPolicy: 'no-cache',
-			query: gql`
-				query {
-					commonEcosystems(orderBy: "id", limit: 1000) {
-						items {
-							id
-							value
-							amount
-						}
-					}
-				}
-			`,
-		});
+	private getChains(): EcosystemFrankencoin[] {
+		if (!this.isLoaded()) return [];
 
-		if (!response.data || !response.data.commonEcosystems.items) {
-			this.logger.warn('No commonEcosystems data found.');
-			return;
-		}
-
-		const d = response.data.commonEcosystems.items;
-
-		// key values mapping
-		const mappingKeyValues: EcosystemFrankencoinKeyValues = {};
-		for (const i of d) {
-			mappingKeyValues[i.id] = i;
-		}
-
-		if (JSON.stringify(mappingKeyValues) !== JSON.stringify(this.ecosystemFrankencoinKeyValues)) {
-			this.ecosystemFrankencoinKeyValues = { ...mappingKeyValues };
-		}
-	}
-
-	async updateEcosystemERC20Status() {
-		this.logger.debug('Updating EcosystemERC20Status');
-		const response = await PONDER_CLIENT.query<{
-			eRC20Statuss: {
-				items: EcosystemERC20StatusQuery[];
-			};
-		}>({
-			fetchPolicy: 'no-cache',
-			query: gql`
-				query {
-					eRC20Statuss(orderBy: "updated", orderDirection: "DESC", limit: 1000) {
-						items {
-							balance
-							burn
-							chainId
-							mint
-							supply
-							token
-							updated
-						}
-					}
-				}
-			`,
-		});
-
-		if (!response.data || !response.data.eRC20Statuss.items) {
-			this.logger.warn('No eRC20Statuss data found.');
-			return;
-		}
-
-		const d = response.data.eRC20Statuss.items;
-
-		// chainId mapping
-		const updatedFrankencoin = { ...this.ecosystemFrankencoin };
-		for (const i of d) {
-			// verify chainId with token address
-			if (i.chainId == 1) {
-				const a = normalizeAddress(ADDRESS[i.chainId].frankencoin);
-				if (a != i.token) continue;
-			} else {
-				const a = normalizeAddress(ADDRESS[i.chainId].ccipBridgedFrankencoin);
-				if (a != i.token) continue;
-			}
-
-			updatedFrankencoin[i.chainId as ChainId] = {
-				chainId: i.chainId,
-				updated: parseInt(i.updated as any),
-				address: i.token,
-				supply: formatFloat(i.supply),
-				counter: {
-					mint: formatFloat(i.mint, 0),
-					burn: formatFloat(i.burn, 0),
-					balance: formatFloat(i.balance, 0),
-				},
-			};
-		}
-
-		if (JSON.stringify(updatedFrankencoin) !== JSON.stringify(this.ecosystemFrankencoin)) {
-			this.ecosystemFrankencoin = updatedFrankencoin;
-		}
-	}
-
-	@Cron(CronExpression.EVERY_10_MINUTES)
-	async updateTotalSupply() {
-		this.logger.debug('Updating updateTotalSupply');
-		const all = this.supplyFirstRun;
-		if (all) this.logger.log('Supply first run — rewriting all timestamps from Ponder');
-
-		// Deep copy to avoid mutating live state through shared object references
-		const returnData: FrankencoinSupplyQueryObject = JSON.parse(JSON.stringify(this.ecosystemTotalSupply));
-
-		for (const chain of Object.values(SupportedChains)) {
-			const chainId = chain.id;
-			let frankencoin: Address;
-
-			if (chainId == 1) {
-				frankencoin = ADDRESS[chainId].frankencoin;
-			} else {
-				frankencoin = ADDRESS[chainId].ccipBridgedFrankencoin;
-			}
-
-			// Paginate through all events — Ponder caps at 1000 per request
-			let after: string | null = null;
-			let hasNextPage = true;
-			const allItems: EcosystemERC20TotalSupply[] = [];
-
-			while (hasNextPage) {
-				const afterArg = after ? `, after: "${after}"` : '';
-				const response = await PONDER_CLIENT.query<{
-					eRC20TotalSupplys: {
-						items: EcosystemERC20TotalSupply[];
-						pageInfo: { endCursor: string; hasNextPage: boolean };
-					};
-				}>({
-					fetchPolicy: 'no-cache',
-					query: gql`
-					query {
-						eRC20TotalSupplys(
-							orderBy: "created"
-							orderDirection: "asc"
-							where: { chainId: ${chainId}, token: "${frankencoin}" }
-							limit: 1000
-							${afterArg}
-						) {
-							items {
-								supply
-								created
-							}
-							pageInfo {
-								endCursor
-								hasNextPage
-							}
-						}
-					}
-				`,
-				}).catch((error) => {
-					// keep the current supply data while the indexer is unavailable
-					this.logger.warn(`Failed to fetch total supply (chain: ${chain.name}): ${error?.message ?? error}`);
-					return null;
-				});
-
-				if (!response) return;
-
-				if (!response.data || !response.data.eRC20TotalSupplys.items) {
-					this.logger.warn(`No eRC20TotalSupplys data (chain: ${chain.name}) found.`);
-					break;
-				}
-
-				const page = response.data.eRC20TotalSupplys;
-				allItems.push(...page.items);
-				hasNextPage = page.pageInfo.hasNextPage;
-				after = page.pageInfo.endCursor;
-			}
-
-			if (allItems.length === 0) continue;
-
-			this.logger.debug(`Chain ${chain.name}: fetched ${allItems.length} supply events`);
-
-			// On first run after startup (all=true) rewrite every timestamp so a fresh
-			// Ponder re-index is fully reflected without needing a manual DB wipe.
-			// On subsequent runs only add new timestamps or update the last 7 days,
-			// preventing sparse Ponder checkpoints from corrupting accumulated history.
-			const recentCutoff = Math.floor(Date.now() / 1000) - 7 * 86400;
-
-			allItems.forEach((i) => {
-				const ts = Number(i.created);
-				const supplyValue = parseFloat(formatUnits(i.supply, 18));
-
-				if (returnData[i.created] == undefined) {
-					// New timestamp — always add it
-					returnData[i.created] = {
-						created: i.created,
-						supply: 0,
-						allocation: { [chainId]: supplyValue } as FrankencoinSupplyQuery['allocation'],
-					};
-				} else if (all || ts >= recentCutoff) {
-					// First run or recent entry — overwrite with Ponder data
-					const alloc = returnData[i.created]['allocation'];
-					returnData[i.created]['allocation'] = { ...alloc, [chainId]: supplyValue };
-				}
-				// Historical entry on a normal run → skip to protect accumulated history
-			});
-		}
-
-		const timestampKeys = Object.keys(returnData);
-
-		for (let i = 0; i < timestampKeys.length; i++) {
-			let prev: FrankencoinSupplyQuery['allocation'] = {} as FrankencoinSupplyQuery['allocation'];
-			if (i == 0) {
-				SupportedChainIds.forEach((id) => {
-					prev[id] = 0;
-				});
-			} else {
-				prev = returnData[timestampKeys[i - 1]].allocation;
-			}
-
-			const created = parseInt(timestampKeys[i]) as FrankencoinSupplyQuery['created'];
-			const data = returnData[created];
-
-			const alloc = {
-				...prev,
-				...data.allocation,
-			};
-
-			const supply = Object.values(alloc).reduce((a, b) => a + b, 0);
-
-			returnData[created] = {
-				created,
-				supply,
-				allocation: {
-					...alloc,
-				},
-			};
-		}
-
-		const snapshotBefore = JSON.stringify(this.ecosystemTotalSupply);
-		this.ecosystemTotalSupply = { ...returnData };
-		const snapshotAfter = JSON.stringify(this.ecosystemTotalSupply);
-
-		if (snapshotAfter != snapshotBefore) this.writeBackupSupplyQuery(all);
-
-		this.supplyFirstRun = false;
+		return this.store.derive('ecosystem.chains', ['eRC20Statuss'], () =>
+			this.store
+				.rows('eRC20Statuss')
+				.filter((r) => r.token === zchfAddress(r.chainId))
+				.map((r) => ({
+					chainId: r.chainId as ChainId,
+					updated: Number(r.updated),
+					address: r.token as EcosystemFrankencoin['address'],
+					supply: formatFloat(BigInt(r.supply)),
+					counter: {
+						mint: Number(r.mint),
+						burn: Number(r.burn),
+						balance: Number(r.balance),
+					},
+				}))
+				.sort((a, b) => a.chainId - b.chainId)
+		);
 	}
 }

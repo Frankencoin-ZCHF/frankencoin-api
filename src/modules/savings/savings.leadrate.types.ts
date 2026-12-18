@@ -1,79 +1,38 @@
-import { ChainId } from '@frankencoin/zchf';
-import { Address } from 'viem';
-// --------------------------------------------------------------------------
-// Ponder return types
 export type LeadrateRateQuery = {
-	chainId: ChainId;
+	chainId: number;
+	module: string;
 	created: number;
 	count: number;
 	blockheight: number;
-	module: Address;
-	approvedRate: number;
 	txHash: string;
+	approvedRate: number;
 };
 
 export type LeadrateProposedQuery = {
-	chainId: ChainId;
+	chainId: number;
+	module: string;
 	created: number;
 	count: number;
 	blockheight: number;
-	module: Address;
 	txHash: string;
-	proposer: Address;
+	proposer: string;
 	nextRate: number;
 	nextChange: number;
 };
 
-// --------------------------------------------------------------------------
-// Service
-export type LeadrateRateMapping = {
-	[K in ChainId]: {
-		[key: LeadrateRateQuery['module']]: LeadrateRateQuery[];
-	};
-};
-
-export type LeadrateProposedMapping = {
-	[K in ChainId]: {
-		[L in LeadrateProposedQuery['module']]: LeadrateProposedQuery[];
-	};
-};
-
-export type LeadrateProposedOpen = {
-	details: LeadrateProposedQuery;
-	currentRate: number;
-	nextRate: number;
-	nextChange: number;
+export type LeadrateModule = {
+	chainId: number;
+	module: string;
+	/** the latest approved rate */
+	rate: LeadrateRateQuery;
+	/** the latest proposal */
+	proposal: LeadrateProposedQuery | null;
+	/** the proposal differs from the approved rate */
 	isProposal: boolean;
+	/** the veto period of the proposal is still running */
 	isPending: boolean;
+	/** the savings referral module of mainnet and the module on Base have the same rate, true for all others */
 	isSynced: boolean;
-};
-
-// --------------------------------------------------------------------------
-// Api
-export type ApiLeadrateInfo = {
-	rate: ApiLeadrateRate['rate'];
-	proposed: ApiLeadrateProposed['proposed'];
-	open: {
-		[K in ChainId]: {
-			[L in LeadrateProposedQuery['module']]: LeadrateProposedOpen;
-		};
-	};
-};
-
-export type ApiLeadrateRate = {
-	rate: {
-		[K in ChainId]: {
-			[L in LeadrateRateQuery['module']]: LeadrateRateQuery;
-		};
-	};
-	list: LeadrateRateMapping;
-};
-
-export type ApiLeadrateProposed = {
-	proposed: {
-		[K in ChainId]: {
-			[L in LeadrateProposedQuery['module']]: LeadrateProposedQuery;
-		};
-	};
-	list: LeadrateProposedMapping;
+	/** there is a proposal that still needs attention */
+	open: boolean;
 };

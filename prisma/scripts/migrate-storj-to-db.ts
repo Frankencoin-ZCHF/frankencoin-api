@@ -6,7 +6,6 @@
  * Migrates all data from Storj S3 to PostgreSQL database:
  * - Price data (current, history, ratios)
  * - Telegram groups and ignore list
- * - Ecosystem supply data
  *
  * Usage:
  *   ts-node database/scripts/migrate-storj-to-db.ts
@@ -193,38 +192,6 @@ async function migrate() {
 			}
 		} catch (error) {
 			console.log(`   ❌ Failed to migrate telegram data: ${error.message}`);
-		}
-
-		// ========================================
-		// 5. Migrate Ecosystem Supply
-		// ========================================
-		console.log('🌐 Migrating ecosystem.totalSupply.json...');
-		try {
-			const ecosystemSupply = await storj.read('/ecosystem.totalSupply.json');
-			if (!ecosystemSupply.messageError && ecosystemSupply.data) {
-				const data = ecosystemSupply.data as Record<string, any>;
-
-				// Data is organized by timestamp: {<timestamp>: {created, supply, allocation}}
-				let migratedCount = 0;
-				for (const [timestamp, entry] of Object.entries(data)) {
-					try {
-						await prisma.ecosystemSupply.upsert({
-							where: { timestamp: BigInt(timestamp) },
-							create: { timestamp: BigInt(timestamp), data: entry },
-							update: { data: entry },
-						});
-						migratedCount++;
-					} catch (err) {
-						// Skip errors
-					}
-				}
-
-				console.log(`   ✅ Migrated ecosystem supply (${migratedCount} timestamp entries)`);
-			} else {
-				console.log(`   ⚠️  No ecosystem supply found or error: ${ecosystemSupply.messageError}`);
-			}
-		} catch (error) {
-			console.log(`   ❌ Failed to migrate ecosystem supply: ${error.message}`);
 		}
 
 		console.log('\n✨ Migration completed successfully!');
