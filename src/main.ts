@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import compression from 'compression';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 
@@ -8,6 +9,14 @@ async function bootstrap() {
 	const api = await NestFactory.create(AppModule, {
 		logger: ['log', 'warn', 'error'],
 		cors: true,
+	});
+
+	api.use(compression());
+
+	// data changes with the indexer, clients revalidate with the ETag express sets
+	api.use((req, res, next) => {
+		if (req.method === 'GET') res.setHeader('Cache-Control', 'public, max-age=5');
+		next();
 	});
 
 	// Global exception filter — standardised JSON error shape

@@ -4,7 +4,7 @@ import { ConfigModule } from '@nestjs/config';
 
 // Core infrastructure
 import { DatabaseModule } from 'core/database/database.module';
-import { DataSourceModule } from 'core/data-source/data-source.module';
+import { IndexerModule } from 'core/indexer/indexer.module';
 
 // Config namespaces
 import { appConfig, ponderConfig, viemConfig, coingeckoConfig } from 'config/index';
@@ -24,9 +24,6 @@ import { SavingsModule } from 'modules/savings/savings.module';
 import { TelegramModule } from 'integrations/telegram/telegram.module';
 import { TransferModule } from 'modules/transfer/transfer.module';
 
-// Root orchestration service
-import { ApiService } from 'app.service';
-
 @Module({
 	imports: [
 		// Framework
@@ -38,7 +35,7 @@ import { ApiService } from 'app.service';
 
 		// Core infrastructure
 		DatabaseModule,
-		DataSourceModule,
+		IndexerModule,
 
 		// Feature modules
 		AmplifierModule,
@@ -55,6 +52,5 @@ import { ApiService } from 'app.service';
 		ReportingModule,
 		GodEyeModule,
 	],
-	providers: [ApiService],
 })
 export class AppModule {}

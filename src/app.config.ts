@@ -1,4 +1,3 @@
-import { ApolloClient, InMemoryCache } from '@apollo/client/core';
 import { http, createPublicClient, PublicClient } from 'viem';
 import { SupportedChainIds, ChainId } from '@frankencoin/zchf';
 import { arbitrum, avalanche, base, gnosis, mainnet, optimism, polygon, sonic } from 'viem/chains';
@@ -38,20 +37,6 @@ export const CONFIG: ConfigType = {
 // Start up message
 console.log(`Starting API with this config:`);
 console.log(CONFIG);
-
-// PONDER CLIENT REQUEST (Primary Indexer)
-export const PONDER_CLIENT = new ApolloClient({
-	uri: CONFIG.indexer,
-	cache: new InMemoryCache(),
-});
-
-// PONDER CLIENT BACKUP (Backup Indexer)
-export const PONDER_CLIENT_BACKUP = CONFIG.backupIndexer
-	? new ApolloClient({
-			uri: CONFIG.backupIndexer,
-			cache: new InMemoryCache(),
-		})
-	: null;
 
 // VIEM CONFIG BY CHAINS
 export const ViemConfigMainnet = createPublicClient({
