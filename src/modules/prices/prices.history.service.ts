@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { ContractBlacklist } from './prices.mgm';
 import { PricesService } from './prices.service';
 import { ERC20Info, PriceHistoryRatio, PriceQueryObjectArray } from './prices.types';
 import { PriceHistoryQueryObjectArray } from '../../../exports';
@@ -15,6 +16,7 @@ import { EcosystemStablecoinBridgeService } from 'modules/ecosystem/ecosystem.st
 @Injectable()
 export class PricesHistoryService implements OnModuleInit {
 	private readonly logger = new Logger(this.constructor.name);
+	private restored: Promise<unknown> = Promise.resolve();
 	private fetchedHistory: PriceHistoryQueryObjectArray = {};
 	private fetchedHistoryRatio: PriceHistoryRatio = {
 		timestamp: 0,
@@ -31,12 +33,26 @@ export class PricesHistoryService implements OnModuleInit {
 		private readonly equity: EcosystemFpsService,
 		private readonly stablecoinBridge: EcosystemStablecoinBridgeService
 	) {
-		this.readBackupHistoryQuery();
-		this.readBackupHistoryRatio();
+		this.restored = Promise.all([this.readBackupHistoryQuery(), this.readBackupHistoryRatio()]);
 	}
 
 	onModuleInit() {
 		this.prices.registerHistoryService(this);
+		this.catchUp();
+	}
+
+	/**
+	 * The hourly update would leave a restarted instance with the days since its last run for up to an hour:
+	 * update once as soon as the stored history is restored and the prices are loaded.
+	 */
+	private catchUp() {
+		const timer = setInterval(async () => {
+			if (Object.keys(this.prices.getPricesMapping()).length === 0) return;
+			clearInterval(timer);
+			await this.restored;
+			await this.updateHistory().catch((error) => this.logger.warn(`History catch-up failed: ${error?.message ?? error}`));
+		}, 10_000);
+		timer.unref();
 	}
 
 	async readBackupHistoryQuery() {
@@ -69,6 +85,8 @@ export class PricesHistoryService implements OnModuleInit {
 
 				for (const [address, price] of Object.entries(prices)) {
 					const addr = normalizeAddress(address);
+					// tokens that are blacklisted are not tracked, even if an earlier run stored them
+					if (ContractBlacklist.includes(addr)) continue;
 					if (!history[addr]) {
 						history[addr] = {
 							address: addr,
