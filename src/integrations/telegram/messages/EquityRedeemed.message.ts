@@ -1,17 +1,17 @@
-import { AnalyticsTransactionLog } from 'modules/analytics/analytics.types';
+import { AnalyticsEquityTrade } from 'modules/analytics/analytics.types';
 import { formatCurrency } from 'utils/format';
 import { AppUrl, ExplorerTxUrl } from 'utils/func-helper';
 import { formatUnits } from 'viem';
 
-export function EquityRedeemedMessage(log: AnalyticsTransactionLog): string {
-	const cap = BigInt(log.fpsPrice) * BigInt(log.fpsTotalSupply);
+export function EquityRedeemedMessage(trade: AnalyticsEquityTrade, fpsTotalSupply: number): string {
+	const cap = Number(formatUnits(BigInt(trade.price), 18)) * fpsTotalSupply;
 
 	return `💸 *Equity Redeemed*
 
-*Amount: ${formatCurrency(formatUnits(log.amount, 18))} ZCHF*
+*Amount: ${formatCurrency(formatUnits(BigInt(trade.amount), 18))} ZCHF*
 
-FPS Price: *${formatCurrency(formatUnits(log.fpsPrice, 18))} ZCHF*
-Market Cap: *${formatCurrency(formatUnits(cap, 36))} ZCHF*
+FPS Price: *${formatCurrency(formatUnits(BigInt(trade.price), 18))} ZCHF*
+Market Cap: *${formatCurrency(cap)} ZCHF*
 
-[🏦 Equity](${AppUrl('/equity')}) · [🔍 Explorer](${ExplorerTxUrl(log.txHash)})`;
+[🏦 Equity](${AppUrl('/equity')}) · [🔍 Explorer](${ExplorerTxUrl(trade.txHash)})`;
 }

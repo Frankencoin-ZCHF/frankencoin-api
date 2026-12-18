@@ -14,7 +14,7 @@ export function MinterProposalMessage(minter: MinterQuery): string {
 🌐 Chain: *${chain?.name}* (${minter.chainId})
 👤 Minter: \`${shortenString(minter.minter)}\`
 👤 Suggestor: \`${shortenString(minter.suggestor)}\`
-💰 Fee: *${formatCurrency(minter.applicationFee / 1e18, 2, 2)} ZCHF*
+💰 Fee: *${formatCurrency(Number(minter.applicationFee) / 1e18, 2, 2)} ZCHF*
 ⏱ Period: *${hours} hours*
 ⏰ Veto Until: *${vetoDeadline.toUTCString()}*
 💬 Message: ${escapeMd(minter.applyMessage || '—')}

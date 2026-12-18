@@ -240,33 +240,15 @@ const mockPriceState: any = {
 	lowestTimestamp: 0,
 };
 
-const mockEquityLog: any = {
+const mockEquityTrade: any = {
 	chainId: 1,
-	count: 1,
-	timestamp: String(now - 600),
-	kind: 'Equity:Invested',
-	amount: 15000n * 10n ** 18n,
+	kind: 'Invested',
+	trader: ADDR_OWNER,
+	amount: String(15000n * 10n ** 18n),
+	shares: String(12n * 10n ** 18n),
+	price: String(1200n * 10n ** 18n),
+	created: now - 600,
 	txHash: TX_HASH,
-	totalInflow: 0n,
-	totalOutflow: 0n,
-	totalTradeFee: 0n,
-	totalSupply: 1_200_000n * 10n ** 18n,
-	totalEquity: 24_000_000n * 10n ** 18n,
-	totalSavings: 300_000n * 10n ** 18n,
-	fpsTotalSupply: 20000n * 10n ** 18n,
-	fpsPrice: 1200n * 10n ** 18n,
-	totalMintedV1: 0n,
-	totalMintedV2: 0n,
-	currentMintLeadRate: 0n,
-	currentSaveLeadRate: 0n,
-	projectedInterests: 0n,
-	annualV1Interests: 0n,
-	annualV2Interests: 0n,
-	annualV1BorrowRate: 0n,
-	annualV2BorrowRate: 0n,
-	annualNetEarnings: 0n,
-	realizedNetEarnings: 0n,
-	earningsPerFPS: 0n,
 };
 
 const mockDailyBefore: any = {
@@ -309,10 +291,10 @@ const mockDailyNow: any = {
 // Use keys that are a few days older than the daily log dates so the filter finds them
 const keyBefore = now - 35 * 86400; // 35 days ago
 const keyAfter = now - 1 * 86400; // yesterday
-const mockSupply: any = {
-	[keyBefore]: { supply: 1_100_000, created: keyBefore, allocation: {} },
-	[keyAfter]: { supply: 1_200_000, created: keyAfter, allocation: {} },
-};
+const mockSupply: any = [
+	{ supply: 1_100_000, created: keyBefore, allocation: {} },
+	{ supply: 1_200_000, created: keyAfter, allocation: {} },
+];
 
 // Optimism CCIP chain selector
 const CCIP_SELECTOR_OPTIMISM = '3734403246176062136';
@@ -375,8 +357,8 @@ const messages: Array<{ label: string; text: string }> = [
 	{ label: 'ChallengeStarted', text: ChallengeStartedMessage(mockPosition, mockChallenge) },
 	{ label: 'BidTaken', text: BidTakenMessage(mockPosition, mockChallenge, mockBid) },
 	{ label: 'MintingUpdate', text: MintingUpdateMessage(mockMinting, mockPrices) },
-	{ label: 'EquityInvested', text: EquityInvestedMessage(mockEquityLog) },
-	{ label: 'EquityRedeemed', text: EquityRedeemedMessage({ ...mockEquityLog, kind: 'Equity:Redeemed' }) },
+	{ label: 'EquityInvested', text: EquityInvestedMessage(mockEquityTrade, 20_000) },
+	{ label: 'EquityRedeemed', text: EquityRedeemedMessage({ ...mockEquityTrade, kind: 'Redeemed' }, 20_000) },
 	{ label: 'WeeklyInfos', text: WeeklyInfosMessage([mockDailyBefore, mockDailyNow], mockSupply) },
 	{ label: 'CCIPProposal (AddChain)', text: CCIPProposalMessage(mockCCIPProposal) },
 	{ label: 'CCIPProposalDenied', text: CCIPProposalDeniedMessage({ ...mockCCIPProposal, deniedAt: now - 600, deniedTxHash: TX_HASH }) },

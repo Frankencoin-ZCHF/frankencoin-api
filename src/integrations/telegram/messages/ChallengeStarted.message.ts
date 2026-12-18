@@ -1,10 +1,10 @@
-import { ChallengesQueryItem } from 'modules/challenges/challenges.types';
+import { ChallengeQuery } from 'modules/challenges/challenges.types';
 import { PositionQuery } from 'modules/positions/positions.types';
 import { escapeMd, formatCurrency, shortenString } from 'utils/format';
 import { AppUrl, ExplorerAddressUrl } from 'utils/func-helper';
 import { formatUnits } from 'viem';
 
-export function ChallengeStartedMessage(position: PositionQuery, challenge: ChallengesQueryItem): string {
+export function ChallengeStartedMessage(position: PositionQuery, challenge: ChallengeQuery): string {
 	const size = parseInt(formatUnits(BigInt(challenge.size), position.collateralDecimals - 2)) / 100;
 	const min = parseInt(formatUnits(BigInt(position.minimumCollateral), position.collateralDecimals - 2)) / 100;
 	const price = parseInt(formatUnits(BigInt(challenge.liqPrice), 36 - position.collateralDecimals - 2)) / 100;

@@ -1,5 +1,5 @@
 import { AnalyticsDailyLog } from 'modules/analytics/analytics.types';
-import { FrankencoinSupplyQueryObject } from 'modules/ecosystem/ecosystem.frankencoin.types';
+import { ApiFrankencoinSupply } from 'modules/ecosystem/ecosystem.frankencoin.types';
 import { formatCurrency } from 'utils/format';
 import { formatUnits } from 'viem';
 
@@ -45,9 +45,11 @@ function fmtChange(change: number | null): string {
 	return `${arrow(change)} *${fmtPct(change)}%*`;
 }
 
-function supplyAt(supply: FrankencoinSupplyQueryObject, keys: number[], ts: number): number | null {
-	const key = keys.filter((k) => k <= ts).at(-1);
-	return key === undefined ? null : supply[key].supply;
+function supplyAt(supply: ApiFrankencoinSupply[], ts: number): number | null {
+	for (let i = supply.length - 1; i >= 0; i--) {
+		if (supply[i].created <= ts) return supply[i].supply;
+	}
+	return null;
 }
 
 /**
@@ -55,7 +57,7 @@ function supplyAt(supply: FrankencoinSupplyQueryObject, keys: number[], ts: numb
  * 30 day rolling average ending now against the 30 day rolling average ending 30 days ago,
  * which smooths out single day spikes (e.g. bridge or refinancing timing).
  */
-export function WeeklyInfosMessage(logs: AnalyticsDailyLog[], supply: FrankencoinSupplyQueryObject): string {
+export function WeeklyInfosMessage(logs: AnalyticsDailyLog[], supply: ApiFrankencoinSupply[]): string {
 	const now = logs.at(-1);
 	const nowTs = Number(now.timestamp);
 
@@ -65,10 +67,9 @@ export function WeeklyInfosMessage(logs: AnalyticsDailyLog[], supply: Frankencoi
 	const toNum = (v: bigint | string) => parseFloat(formatUnits(BigInt(v), 18));
 	const series = (list: AnalyticsDailyLog[], key: 'totalEquity' | 'totalSavings' | 'fpsPrice') => list.map((l) => toNum(l[key]));
 
-	const keys = Object.keys(supply).map((i) => parseInt(i));
-	const supplySeries = (list: AnalyticsDailyLog[]) => list.map((l) => supplyAt(supply, keys, Number(l.timestamp))).filter((v) => v !== null);
+	const supplySeries = (list: AnalyticsDailyLog[]) => list.map((l) => supplyAt(supply, Number(l.timestamp))).filter((v) => v !== null);
 
-	const supplyNow = supplyAt(supply, keys, nowTs) ?? 0;
+	const supplyNow = supplyAt(supply, nowTs) ?? 0;
 
 	const supplyChangePct = avgChangePct(supplySeries(current), supplySeries(previous));
 	const savingsChangePct = avgChangePct(series(current, 'totalSavings'), series(previous, 'totalSavings'));

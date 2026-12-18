@@ -12,7 +12,7 @@ export function MinterProposalVetoedMessage(minter: MinterQuery): string {
 🌐 Chain: *${chain?.name}* (${minter.chainId})
 👤 Minter: \`${shortenString(minter.minter)}\`
 👤 Suggestor: \`${shortenString(minter.suggestor)}\`
-💰 Fee: *${formatCurrency(minter.applicationFee / 1e18, 2, 2)} ZCHF*
+💰 Fee: *${formatCurrency(Number(minter.applicationFee) / 1e18, 2, 2)} ZCHF*
 💬 Apply: ${escapeMd(minter.applyMessage || '—')}
 
 🚫 Vetor: \`${shortenString(minter.vetor)}\`

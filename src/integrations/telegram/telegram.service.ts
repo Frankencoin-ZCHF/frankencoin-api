@@ -1,86 +1,71 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Cron, CronExpression, Interval } from '@nestjs/schedule';
 import TelegramBot from 'node-telegram-bot-api';
-import { PositionsService } from 'modules/positions/positions.service';
-import { TelegramState } from './telegram.types';
-import { EcosystemMinterService } from 'modules/ecosystem/ecosystem.minter.service';
-import { MinterProposalMessage } from './messages/MinterProposal.message';
-import { PositionProposalMessage } from './messages/PositionProposal.message';
 import { PrismaService } from 'core/database/prisma.service';
-import { WelcomeGroupMessage } from './messages/WelcomeGroup.message';
-import { ChallengesService } from 'modules/challenges/challenges.service';
-import { ChallengesQueryStatus } from 'modules/challenges/challenges.types';
-import { ChallengeStartedMessage } from './messages/ChallengeStarted.message';
-import { Cron, CronExpression } from '@nestjs/schedule';
-import { PricesService } from 'modules/prices/prices.service';
-import { MintingUpdateMessage } from './messages/MintingUpdate.message';
-import { MinterProposalVetoedMessage } from './messages/MinterProposalVetoed.message';
-import { SavingsLeadrateService } from 'modules/savings/savings.leadrate.service';
-import { LeadrateProposalMessage } from './messages/LeadrateProposal.message';
-import { LeadrateChangedMessage } from './messages/LeadrateChanged.message';
-import { BidTakenMessage } from './messages/BidTaken.message';
-import { PositionExpiringSoonMessage } from './messages/PositionExpiringSoon.message';
-import { PositionExpiredMessage } from './messages/PositionExpired.message';
-import { formatUnits } from 'viem';
-import { PriceQuery } from 'modules/prices/prices.types';
-import { PositionPriceAlert, PositionPriceLowest, PositionPriceWarning } from './messages/PositionPrice.message';
+import { IndexerStore } from 'core/indexer/indexer.store';
 import { AnalyticsService } from 'modules/analytics/analytics.service';
-import { WeeklyInfosMessage } from './messages/WeeklyInfos.message';
-import { mainnet } from 'viem/chains';
-import { EcosystemFrankencoinService } from 'modules/ecosystem/ecosystem.frankencoin.service';
-import { formatFloat, normalizeAddress } from 'utils/format';
-import { EquityInvestedMessage } from './messages/EquityInvested.message';
-// import { EquityRedeemedMessage } from './messages/EquityRedeemed.message';
-import { PositionDeniedMessage } from './messages/PositionDenied.message';
 import { BridgeService } from 'modules/bridge/bridge.service';
-import { CCIPProposalMessage } from './messages/CCIPProposal.message';
-import { CCIPProposalDeniedMessage } from './messages/CCIPProposalDenied.message';
-import { CCIPProposalEnactedMessage } from './messages/CCIPProposalEnacted.message';
-import { CCIPRateLimitMessage } from './messages/CCIPRateLimit.message';
+import { ChallengesService } from 'modules/challenges/challenges.service';
+import { EcosystemFpsService } from 'modules/ecosystem/ecosystem.fps.service';
+import { EcosystemFrankencoinService } from 'modules/ecosystem/ecosystem.frankencoin.service';
+import { EcosystemMinterService } from 'modules/ecosystem/ecosystem.minter.service';
+import { PositionsService } from 'modules/positions/positions.service';
+import { PricesService } from 'modules/prices/prices.service';
+import { SavingsLeadrateService } from 'modules/savings/savings.leadrate.service';
+import { normalizeAddress } from 'utils/format';
+import { AlertLedger, LedgerState, LOOKBACK_SECONDS } from './alert.ledger';
 import { StatusMessage } from './messages/Status.message';
+import { WeeklyInfosMessage } from './messages/WeeklyInfos.message';
+import { WelcomeGroupMessage } from './messages/WelcomeGroup.message';
+import { priceAlert } from './price.alerts';
+import {
+	Audience,
+	ccipAlerts,
+	challengeAlerts,
+	equityAlerts,
+	leadrateAlerts,
+	minterAlerts,
+	mintingAlerts,
+	positionAlerts,
+	TelegramAlert,
+} from './telegram.alerts';
+import { PositionPriceAlertState } from './telegram.types';
 
 const ADDRESS_REGEX = /^0x[0-9a-fA-F]{40}$/;
 
 @Injectable()
-export class TelegramService {
+export class TelegramService implements OnModuleInit {
 	private readonly startUpTime = Date.now();
 	private readonly logger = new Logger(this.constructor.name);
-	private readonly bot = new TelegramBot(process.env.TELEGRAM_BOT_TOKEN, { polling: true });
-	private telegramState: TelegramState;
+	private readonly bot = process.env.TELEGRAM_BOT_TOKEN ? new TelegramBot(process.env.TELEGRAM_BOT_TOKEN, { polling: true }) : null;
+	private ledger: AlertLedger | undefined;
+	private priceStates = new Map<string, PositionPriceAlertState>();
+	private primingPrices = true;
+	private updating = false;
 
 	constructor(
 		private readonly prisma: PrismaService,
+		private readonly store: IndexerStore,
 		private readonly frankencoin: EcosystemFrankencoinService,
 		private readonly minter: EcosystemMinterService,
+		private readonly fps: EcosystemFpsService,
 		private readonly leadrate: SavingsLeadrateService,
 		private readonly position: PositionsService,
 		private readonly prices: PricesService,
 		private readonly challenge: ChallengesService,
 		private readonly analytics: AnalyticsService,
 		private readonly bridge: BridgeService
-	) {
-		this.telegramState = {
-			minterApplied: this.startUpTime,
-			minterVetoed: this.startUpTime,
-			leadrateProposal: this.startUpTime,
-			leadrateChanged: this.startUpTime,
-			positions: this.startUpTime,
-			positionsDenied: this.startUpTime,
-			positionsExpiringSoon1: this.startUpTime,
-			positionsExpiringSoon7: this.startUpTime,
-			positionsExpired: this.startUpTime,
-			positionsPriceAlert: new Map(),
-			mintingUpdates: this.startUpTime,
-			challenges: this.startUpTime,
-			bids: this.startUpTime,
-			equityInvested: this.startUpTime,
-			equityRedeemed: this.startUpTime,
-			ccipProposalNew: this.startUpTime,
-			ccipProposalDenied: this.startUpTime,
-			ccipProposalEnacted: this.startUpTime,
-			ccipRateLimit: this.startUpTime,
-		};
+	) {}
 
-		this.applyListener();
+	async onModuleInit() {
+		if (!this.bot) {
+			this.logger.warn('TELEGRAM_BOT_TOKEN is not set, Telegram is disabled');
+			return;
+		}
+
+		await this.restoreState();
+		this.store.onChange(() => this.updateTelegram());
+		void this.applyListener();
 	}
 
 	// ─── Sending ─────────────────────────────────────────────────────────────────
@@ -200,26 +185,23 @@ export class TelegramService {
 		return alerts?.map((a) => a.telegramId) ?? [];
 	}
 
-	private async getAllPositionsRecipients(): Promise<string[]> {
+	private async getRecipients(audience: Audience): Promise<string[]> {
+		if (audience.to === 'governance') return this.getGovernanceRecipients();
+
+		// whoever watches all positions or this owner
 		const alerts = await this.prisma.safeExecute(() =>
-			this.prisma.telegramUserAlert.findMany({ where: { type: 'allPositions', address: '' } })
+			this.prisma.telegramUserAlert.findMany({
+				where: {
+					OR: [
+						{ type: 'allPositions', address: '' },
+						{ type: 'owner', address: normalizeAddress(audience.owner) },
+					],
+				},
+			})
 		);
-		return alerts?.map((a) => a.telegramId) ?? [];
-	}
-
-	// Returns unique telegramIds who watch the given position via allPositions or owner subscription.
-	private async getPositionRecipients(position: { owner: string }): Promise<string[]> {
-		const [allPosAlerts, ownerAlerts] = await Promise.all([
-			this.prisma.safeExecute(() => this.prisma.telegramUserAlert.findMany({ where: { type: 'allPositions', address: '' } })),
-			this.prisma.safeExecute(() =>
-				this.prisma.telegramUserAlert.findMany({ where: { type: 'owner', address: normalizeAddress(position.owner) } })
-			),
-		]);
-
-		return this.mergeRecipients(
-			(allPosAlerts ?? []).map((a) => a.telegramId),
-			(ownerAlerts ?? []).map((a) => a.telegramId)
-		);
+		const watchers = (alerts ?? []).map((a) => a.telegramId);
+		const extra = audience.to === 'both' ? await this.getGovernanceRecipients() : [];
+		return this.mergeRecipients(watchers, extra);
 	}
 
 	// Deduplicates and merges any number of recipient lists into one.
@@ -227,304 +209,124 @@ export class TelegramService {
 		return [...new Set(lists.flat())];
 	}
 
-	// ─── Update workflow ───────────────────────────────────────────────────────
+	// ─── Alerts ────────────────────────────────────────────────────────────────
 
-	async updateTelegram() {
-		const isSoftStart = Date.now() < this.startUpTime + 2 * 60 * 1000;
+	/** After indexer changes and once a minute, for what depends on the clock and on market prices. Never runs twice at once. */
+	@Interval(60_000)
+	async updateTelegram(): Promise<void> {
+		if (!this.bot || !this.ledger || this.updating) return;
+		this.updating = true;
 
-		this.logger.debug('Updating Telegram');
+		try {
+			await this.sendEventAlerts();
+			await this.sendPriceAlerts();
+		} catch (error) {
+			this.logger.error(`Telegram update failed: ${error?.message ?? error}`);
+		} finally {
+			this.updating = false;
+		}
+	}
 
-		// Governance recipients are stable for the duration of a single update cycle — fetch once, reuse everywhere below.
-		const governanceRecipients = await this.getGovernanceRecipients();
+	private async sendEventAlerts() {
+		const now = Math.floor(Date.now() / 1000);
+		const since = now - LOOKBACK_SECONDS;
 
-		// GOVERNANCE ALERTS — proposals, CCIP, leadrate
+		// a source that is not loaded yet is tried again with the next run
+		const sources: Record<string, () => TelegramAlert[] | Promise<TelegramAlert[]>> = {
+			minters: () => minterAlerts(this.minter.getMinters()),
+			leadrate: () => leadrateAlerts(this.leadrate.getModules(), this.leadrate.getRates()),
+			positions: () => positionAlerts(this.position.getPositions(), now),
+			minting: () =>
+				mintingAlerts(
+					this.position.getMintingUpdates({}, 200).items,
+					this.position.getOpenPositions(),
+					this.prices.getPricesMapping()
+				),
+			challenges: () =>
+				challengeAlerts(this.challenge.getChallenges(), this.challenge.getBids({}, 200).items, this.position.getPositions()),
+			ccip: () => ccipAlerts(this.bridge.getProposals(), this.bridge.getChains()),
+			equity: async () => {
+				const supply = this.fps.getEcosystemFpsInfo()?.token.totalSupply;
+				if (supply === undefined) return [];
+				return equityAlerts(await this.analytics.getEquityTrades(since, 'Invested'), supply);
+			},
+		};
 
-		const mintersList = this.minter.getMintersList().list.filter((m) => m.applyDate * 1000 > this.telegramState.minterApplied);
-		if (mintersList.length > 0) {
-			this.telegramState.minterApplied = Date.now();
-			for (const minter of mintersList) {
-				this.sendMessageGroup(governanceRecipients, MinterProposalMessage(minter));
+		const alerts: TelegramAlert[] = [];
+		for (const [name, collect] of Object.entries(sources)) {
+			try {
+				alerts.push(...(await collect()));
+			} catch (error) {
+				this.logger.debug(`No ${name} alerts: ${error?.message ?? error}`);
 			}
 		}
 
-		const mintersVetoed = this.minter
-			.getMintersList()
-			.list.filter((m) => m.denyDate > 0 && m.denyDate * 1000 > this.telegramState.minterVetoed);
-		if (mintersVetoed.length > 0) {
-			this.telegramState.minterVetoed = Date.now();
-			for (const minter of mintersVetoed) {
-				this.sendMessageGroup(governanceRecipients, MinterProposalVetoedMessage(minter));
+		const due = this.ledger.claim(alerts, now);
+		await this.saveState('alerts', this.ledger.takeChanges(now));
+
+		for (const alert of due) {
+			try {
+				await this.sendMessageGroup(await this.getRecipients(alert.audience), alert.message());
+			} catch (error) {
+				this.logger.error(`Alert ${alert.id} failed: ${error?.message ?? error}`);
 			}
 		}
+	}
 
-		const leadrateRates = Object.values(this.leadrate.getInfo().rate[mainnet.id] || {});
-		const leadrateProposal = Object.values(this.leadrate.getInfo().open[mainnet.id] || {}).filter(
-			(p) => p.details.created * 1000 > this.telegramState.leadrateProposal
-		);
-		if (leadrateProposal.length > 0) {
-			this.telegramState.leadrateProposal = Date.now();
-			for (const p of leadrateProposal) {
-				this.sendMessageGroup(governanceRecipients, LeadrateProposalMessage(p.details, leadrateRates));
-			}
-		}
+	private async sendPriceAlerts() {
+		if (!this.position.isLoaded()) return;
 
-		const leadrateApplied = leadrateRates.filter((r) => r.created * 1000 > this.telegramState.leadrateChanged);
-		if (leadrateApplied.length > 0) {
-			this.telegramState.leadrateChanged = Date.now();
-			for (const r of leadrateApplied) {
-				this.sendMessageGroup(governanceRecipients, LeadrateChangedMessage(r));
-			}
-		}
+		const prices = this.prices.getPricesMapping();
+		const challenges = this.challenge.getChallenges({ status: 'Active' });
+		let changed = false;
 
-		const requestedPosition = Object.values(this.position.getPositionsRequests().map).filter(
-			(r) => r.start * 1000 > Date.now() && r.created * 1000 > this.telegramState.positions
-		);
-		if (requestedPosition.length > 0) {
-			this.telegramState.positions = Date.now();
-			for (const p of requestedPosition) {
-				this.sendMessageGroup(governanceRecipients, PositionProposalMessage(p));
-			}
-		}
+		for (const p of this.position.getOpenPositions()) {
+			const price = prices[normalizeAddress(p.collateral)];
+			if (!price || price.timestamp === 0) continue;
 
-		const deniedPosition = Object.values(this.position.getPositionsDenied().map).filter(
-			(p) => p.denyDate > 0 && p.denyDate * 1000 > this.telegramState.positionsDenied
-		);
-		if (deniedPosition.length > 0) {
-			this.telegramState.positionsDenied = Date.now();
-			for (const p of deniedPosition) {
-				this.sendMessageGroup(governanceRecipients, PositionDeniedMessage(p));
-			}
-		}
-
-		const newCcipProposals = this.bridge.getPendingProposals().filter((p) => p.created * 1000 > this.telegramState.ccipProposalNew);
-		if (newCcipProposals.length > 0) {
-			this.telegramState.ccipProposalNew = Date.now();
-			for (const proposal of newCcipProposals) {
-				this.sendMessageGroup(governanceRecipients, CCIPProposalMessage(proposal));
-			}
-		}
-
-		const deniedCcipProposals = this.bridge
-			.getDeniedProposals()
-			.filter((p) => p.deniedAt * 1000 > this.telegramState.ccipProposalDenied);
-		if (deniedCcipProposals.length > 0) {
-			this.telegramState.ccipProposalDenied = Date.now();
-			for (const proposal of deniedCcipProposals) {
-				this.sendMessageGroup(governanceRecipients, CCIPProposalDeniedMessage(proposal));
-			}
-		}
-
-		const enactedCcipProposals = this.bridge
-			.getEnactedProposals()
-			.filter((p) => p.enactedAt * 1000 > this.telegramState.ccipProposalEnacted);
-		if (enactedCcipProposals.length > 0) {
-			this.telegramState.ccipProposalEnacted = Date.now();
-			for (const proposal of enactedCcipProposals) {
-				this.sendMessageGroup(governanceRecipients, CCIPProposalEnactedMessage(proposal));
-			}
-		}
-
-		const rateLimitUpdates = this.bridge
-			.getChains()
-			.list.filter((c) => c.rateLimitUpdatedAt !== null && c.rateLimitUpdatedAt * 1000 > this.telegramState.ccipRateLimit);
-		if (rateLimitUpdates.length > 0) {
-			this.telegramState.ccipRateLimit = Date.now();
-			for (const chain of rateLimitUpdates) {
-				this.sendMessageGroup(governanceRecipients, CCIPRateLimitMessage(chain));
-			}
-		}
-
-		// GOVERNANCE ALERTS (equity) — large equity events
-
-		const { logs } = await this.analytics.getTransactionLog(true, 100);
-		const equityMinAmount = 1000;
-
-		const equityInvested = logs
-			.filter((i) => Number(i.timestamp) * 1000 > this.telegramState.equityInvested)
-			.filter((i) => i.kind == 'Equity:Invested')
-			.filter((i) => formatFloat(i.amount, 18) >= equityMinAmount);
-		if (equityInvested.length > 0) {
-			this.telegramState.equityInvested = Date.now();
-			for (const i of equityInvested) {
-				this.sendMessageGroup(governanceRecipients, EquityInvestedMessage(i));
-			}
-		}
-
-		// Deactivated: equity redemption notifications disabled
-		// const equityRedeemed = logs
-		// 	.filter((i) => Number(i.timestamp) * 1000 > this.telegramState.equityRedeemed)
-		// 	.filter((i) => i.kind == 'Equity:Redeemed')
-		// 	.filter((i) => formatFloat(i.amount, 18) >= equityMinAmount);
-		// if (equityRedeemed.length > 0) {
-		// 	this.telegramState.equityRedeemed = Date.now();
-		// 	for (const i of equityRedeemed) {
-		// 		this.sendMessageGroup(governanceRecipients, EquityRedeemedMessage(i));
-		// 	}
-		// }
-
-		// POSITION-AWARE ALERTS — recipients = allPositions OR owner matches
-
-		const openPositions = Object.values(this.position.getPositionsOpen().map);
-
-		const expiringSoonPosition7 = openPositions.filter((p) => {
-			const stateDate = new Date(this.telegramState.positionsExpiringSoon7).getTime();
-			const warningDays = 7 * 24 * 60 * 60 * 1000;
-			const isSoon = p.expiration * 1000 < Date.now() + warningDays;
-			const isNew = isSoon && stateDate + warningDays < p.expiration * 1000;
-			return isSoon && isNew;
-		});
-		if (expiringSoonPosition7.length > 0) {
-			this.telegramState.positionsExpiringSoon7 = Date.now();
-			for (const p of expiringSoonPosition7) {
-				const recipients = await this.getPositionRecipients(p);
-				this.sendMessageGroup(recipients, PositionExpiringSoonMessage(p));
-			}
-		}
-
-		const expiringSoonPosition1 = openPositions.filter((p) => {
-			const stateDate = new Date(this.telegramState.positionsExpiringSoon1).getTime();
-			const warningDays = 1 * 24 * 60 * 60 * 1000;
-			const isSoon = p.expiration * 1000 < Date.now() + warningDays;
-			const isNew = isSoon && stateDate + warningDays < p.expiration * 1000;
-			return isSoon && isNew;
-		});
-		if (expiringSoonPosition1.length > 0) {
-			this.telegramState.positionsExpiringSoon1 = Date.now();
-			for (const p of expiringSoonPosition1) {
-				const recipients = await this.getPositionRecipients(p);
-				this.sendMessageGroup(recipients, PositionExpiringSoonMessage(p));
-			}
-		}
-
-		const expiredPosition = openPositions.filter((p) => {
-			const stateDate = new Date(this.telegramState.positionsExpired).getTime();
-			const isExpired = p.expiration * 1000 < Date.now();
-			const isNew = isExpired && stateDate < p.expiration * 1000;
-			return isExpired && isNew;
-		});
-		if (expiredPosition.length > 0) {
-			this.telegramState.positionsExpired = Date.now();
-			for (const p of expiredPosition) {
-				const positionRecipients = await this.getPositionRecipients(p);
-				const recipients = this.mergeRecipients(positionRecipients, governanceRecipients);
-				this.sendMessageGroup(recipients, PositionExpiredMessage(p));
-			}
-		} else {
-			// @dev: fixes issue if ponder indexes and stateDate didnt change,
-			// it might happen that an old state will trigger this due to re-indexing
-			if (Date.now() - this.telegramState.positionsExpired > 60 * 60 * 1000) {
-				this.telegramState.positionsExpired = Date.now() - 5 * 60 * 1000;
-			}
-		}
-
-		const requestedMintingUpdates = this.position
-			.getMintingUpdatesList()
-			.list.filter((m) => m.created * 1000 > this.telegramState.mintingUpdates && BigInt(m.mintedAdjusted) > 0n);
-		if (requestedMintingUpdates.length > 0) {
-			this.telegramState.mintingUpdates = Date.now();
-			const prices = this.prices.getPricesMapping();
-			for (const m of requestedMintingUpdates) {
-				const pos = openPositions.find((p) => normalizeAddress(p.position) === normalizeAddress(m.position));
-				if (!pos) continue;
-				const recipients = await this.getPositionRecipients(pos);
-				this.sendMessageGroup(recipients, MintingUpdateMessage(m, prices));
-			}
-		}
-
-		const challengesStarted = Object.values(this.challenge.getChallengesMapping().map).filter(
-			(c) => parseInt(c.created.toString()) * 1000 > this.telegramState.challenges
-		);
-		if (challengesStarted.length > 0) {
-			this.telegramState.challenges = Date.now();
-			for (const c of challengesStarted) {
-				const pos = this.position.getPositionsList().list.find((p) => normalizeAddress(p.position) == normalizeAddress(c.position));
-				if (pos == undefined) continue;
-				const positionRecipients = await this.getPositionRecipients(pos);
-				const recipients = this.mergeRecipients(positionRecipients, governanceRecipients);
-				this.sendMessageGroup(recipients, ChallengeStartedMessage(pos, c));
-			}
-		}
-
-		const bidsTaken = Object.values(this.challenge.getBidsMapping().map).filter(
-			(b) => parseInt(b.created.toString()) * 1000 > this.telegramState.bids
-		);
-		if (bidsTaken.length > 0) {
-			this.telegramState.bids = Date.now();
-			for (const b of bidsTaken) {
-				const pos = this.position.getPositionsList().list.find((p) => normalizeAddress(p.position) == normalizeAddress(b.position));
-				const challenge = this.challenge
-					.getChallenges()
-					.list.find((c) => normalizeAddress(c.position) == normalizeAddress(b.position) && c.number == b.number);
-				if (pos == undefined || challenge == undefined) continue;
-				const positionRecipients = await this.getPositionRecipients(pos);
-				const recipients = this.mergeRecipients(positionRecipients, governanceRecipients);
-				this.sendMessageGroup(recipients, BidTakenMessage(pos, challenge, b));
-			}
-		}
-
-		// Price alerts — per-position cooldown via positionsPriceAlert keyed by posAddr
-		const THRES_LOWEST = 1;
-		const THRES_ALERT = 1.05;
-		const THRES_WARN = 1.1;
-		const DELAY_LOWEST = 2 * 60 * 60 * 1000;
-		const DELAY_ALERT = 24 * 60 * 60 * 1000;
-		const DELAY_WARNING = 48 * 60 * 60 * 1000;
-
-		for (const p of openPositions) {
-			const posPrice = parseFloat(formatUnits(BigInt(p.price), 36 - p.collateralDecimals));
-			const priceQuery: PriceQuery | undefined = this.prices.getPricesMapping()[normalizeAddress(p.collateral)];
-			if (priceQuery == undefined || priceQuery.timestamp === 0) continue;
-
-			const price = priceQuery.price.chf;
-			if (posPrice * THRES_WARN < price) continue;
-
-			const recipients = await this.getPositionRecipients(p);
+			const recipients = await this.getRecipients({ to: 'position', owner: p.owner });
 			if (!recipients.length) continue;
 
-			const posAddr = normalizeAddress(p.position);
-			const last = this.telegramState.positionsPriceAlert.get(posAddr) ?? {
-				alertTimestamp: 0,
-				warningTimestamp: 0,
-				lowestTimestamp: 0,
-				lowestPrice: 0,
-			};
-
-			const activeChallenges = (this.challenge.getChallengesPositions().map[posAddr] ?? []).filter(
-				(c) => c.status === ChallengesQueryStatus.Active
-			);
-			const challengedSize = activeChallenges.reduce((sum, c) => sum + (BigInt(c.size) - BigInt(c.filledSize)), 0n);
+			const key = `${p.chainId}:${p.position}`;
+			const challenged = challenges
+				.filter((c) => c.chainId === p.chainId && c.position === p.position)
+				.reduce((sum, c) => sum + BigInt(c.size) - BigInt(c.filledSize), 0n);
 			const balance = BigInt(p.collateralBalance);
-			const challengedPct = balance > 0n ? Number((challengedSize * 10000n) / balance) / 100 : 0;
+			const challengedPct = balance > 0n ? Number((challenged * 10000n) / balance) / 100 : 0;
 
-			if (price < posPrice * THRES_LOWEST) {
-				if (last.lowestTimestamp + DELAY_LOWEST < Date.now()) {
-					if (last.lowestPrice === 0 || last.lowestPrice * 0.98 > price) {
-						const lowestRecipients = this.mergeRecipients(recipients, governanceRecipients);
-						!isSoftStart &&
-							(await this.sendMessageGroup(lowestRecipients, PositionPriceLowest(p, priceQuery, last, challengedPct)));
-						last.lowestPrice = price;
-					}
-					last.lowestTimestamp = Date.now();
-				}
-			} else if (price < posPrice * THRES_ALERT) {
-				if (last.alertTimestamp + DELAY_ALERT < Date.now()) {
-					!isSoftStart && (await this.sendMessageGroup(recipients, PositionPriceAlert(p, priceQuery, last, challengedPct)));
-					last.alertTimestamp = Date.now();
-				}
-			} else if (price < posPrice * THRES_WARN) {
-				if (last.warningTimestamp + DELAY_WARNING < Date.now()) {
-					!isSoftStart && (await this.sendMessageGroup(recipients, PositionPriceWarning(p, priceQuery, last)));
-					last.warningTimestamp = Date.now();
-				}
+			const previous = this.priceStates.get(key);
+			const { state, alert } = priceAlert(p, price, challengedPct, previous, Date.now());
+			if (JSON.stringify(state) === JSON.stringify(previous)) continue;
+
+			this.priceStates.set(key, state);
+			changed = true;
+
+			// without a stored state nobody knows what was already sent: only record the first pass
+			if (alert && !this.primingPrices) {
+				const to = alert.governance ? this.mergeRecipients(recipients, await this.getRecipients({ to: 'governance' })) : recipients;
+				await this.sendMessageGroup(to, alert.message);
 			}
-
-			if (price > posPrice * THRES_ALERT && last.lowestTimestamp > 0) {
-				last.lowestTimestamp = 0;
-				last.lowestPrice = 0;
-			}
-
-			this.telegramState.positionsPriceAlert.set(posAddr, last);
 		}
+
+		// prices need a moment to be fetched after a start
+		if (this.primingPrices && Date.now() > this.startUpTime + 3 * 60 * 1000) this.primingPrices = false;
+		if (changed) await this.saveState('priceAlerts', Object.fromEntries(this.priceStates));
+	}
+
+	// ─── Stored state ──────────────────────────────────────────────────────────
+
+	private async restoreState() {
+		const load = (key: string) => this.prisma.safeExecute(() => this.prisma.telegramState.findUnique({ where: { key } }));
+		const [alerts, priceAlerts] = await Promise.all([load('alerts'), load('priceAlerts')]);
+
+		this.ledger = new AlertLedger(Math.floor(Date.now() / 1000), alerts?.data as unknown as LedgerState | undefined);
+		this.priceStates = new Map(Object.entries((priceAlerts?.data ?? {}) as Record<string, PositionPriceAlertState>));
+		this.primingPrices = !priceAlerts;
+	}
+
+	private async saveState(key: string, data: object | undefined) {
+		if (!data) return;
+		await this.prisma.safeExecute(() => this.prisma.telegramState.upsert({ where: { key }, create: { key, data }, update: { data } }));
 	}
 
 	// ─── Command handlers ─────────────────────────────────────────────────────
@@ -619,17 +421,16 @@ export class TelegramService {
 
 	@Cron(CronExpression.EVERY_WEEK)
 	async scheduleWeeklyInfos() {
-		// two full 30d windows are needed for the rolling average comparison
-		const days = 3600 * 24 * 60;
-		const infos = this.analytics.getDailyLog().logs.filter((i) => Number(i.timestamp) >= Date.now() / 1000 - days);
-		const groups = await this.getGovernanceRecipients();
+		if (!this.bot) return;
 
+		// two full 30d windows are needed for the rolling average comparison
+		const infos = this.analytics.getDailyLog(Math.floor(Date.now() / 1000) - 60 * 86400);
 		if (infos.length === 0) {
 			this.logger.warn('scheduleWeeklyInfos: no analytics data available, skipping');
 			return;
 		}
 
-		const supply = this.frankencoin.getTotalSupply();
-		this.sendMessageGroup(groups, WeeklyInfosMessage(infos, supply));
+		const groups = await this.getGovernanceRecipients();
+		await this.sendMessageGroup(groups, WeeklyInfosMessage(infos, this.frankencoin.getTotalSupply()));
 	}
 }

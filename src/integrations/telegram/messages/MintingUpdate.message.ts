@@ -5,7 +5,7 @@ import { formatUnits } from 'viem';
 import { AppUrl, ExplorerAddressUrl, ExplorerTxUrl } from 'utils/func-helper';
 
 export function MintingUpdateMessage(minting: MintingUpdateQuery, prices: PriceQueryObjectArray): string {
-	const marketPrice = (prices[normalizeAddress(minting.collateral)] as PriceQuery).price?.chf || 1;
+	const marketPrice = (prices[normalizeAddress(minting.collateral)] as PriceQuery | undefined)?.price?.chf || 1;
 	const liqPrice = parseFloat(formatUnits(BigInt(minting.price), 36 - minting.collateralDecimals));
 	const ratio = marketPrice / liqPrice;
 	const minted = parseFloat(formatUnits(BigInt(minting.minted), 18));
