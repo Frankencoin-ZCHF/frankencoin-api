@@ -21,7 +21,7 @@ function integer(name: string, value?: string): number | undefined {
 	return Number(value);
 }
 
-@ApiTags('Amplifier')
+@ApiTags('Amplifier Controller')
 @Controller('amplifier')
 export class AmplifierController {
 	constructor(private readonly amplifier: AmplifierService) {}

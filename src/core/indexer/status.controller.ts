@@ -2,7 +2,7 @@ import { Controller, Get } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IndexerStore } from './indexer.store';
 
-@ApiTags('Status')
+@ApiTags('Status Controller')
 @Controller('status')
 export class StatusController {
 	private readonly startedAt = Date.now();
