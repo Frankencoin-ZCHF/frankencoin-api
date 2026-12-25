@@ -4,7 +4,7 @@ dotenv.config();
 
 import { PrismaClient } from '@prisma/client';
 
-const prisma = new PrismaClient({ datasourceUrl: process.env.NOTIFICATIONS_DATABASE_URL });
+const prisma = new PrismaClient();
 
 async function main() {
 	const groups = await prisma.telegramGroup.findMany({ orderBy: { createdAt: 'asc' } });

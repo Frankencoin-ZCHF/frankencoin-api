@@ -13,7 +13,7 @@ dotenv.config();
 
 import { PrismaClient } from '@prisma/client';
 
-const prisma = new PrismaClient({ datasourceUrl: process.env.NOTIFICATIONS_DATABASE_URL });
+const prisma = new PrismaClient();
 const execute = process.argv[2] === 'true';
 
 const DEFAULT_ALERTS: { type: string; address: string }[] = [

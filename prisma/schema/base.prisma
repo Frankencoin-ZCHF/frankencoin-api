@@ -4,8 +4,6 @@ generator client {
   previewFeatures = ["prismaSchemaFolder"]
 }
 
-// Used by the Prisma command line only. The API connects with CACHE_DATABASE_URL (price.prisma) and
-// NOTIFICATIONS_DATABASE_URL (telegram.prisma) and creates the tables itself, see src/core/database.
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")

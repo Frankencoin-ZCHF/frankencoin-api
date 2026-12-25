@@ -25,21 +25,22 @@ yarn npm:publish
 
 ### Database
 
-The API uses two databases and creates their tables at the start:
+```bash
+# apply schema to deployment db (e.g. Railway)
+DATABASE_URL=postgresql://... yarn prisma:push
 
-- `CACHE_DATABASE_URL`: prices and their history. An empty one is filled again within minutes.
-- `NOTIFICATIONS_DATABASE_URL`: Telegram subscriptions and what was already sent. This data exists nowhere else, back it up.
-  Only one API may use it with a running bot, and only with the bot token the subscriptions were made with: chats that do not
-  know the bot are removed.
+# run a migration script
+DATABASE_URL=postgresql://... yarn migrate:subscriptions
+```
 
 ### DB backup / restore
 
 ```bash
-# dump the notifications database to prisma/backup/
-DATABASE_URL=$NOTIFICATIONS_DATABASE_URL yarn db:backup
+# dump to prisma/backup/
+DATABASE_URL=postgresql://... yarn prisma:backup
 
 # restore a dump from prisma/backup/
-DATABASE_URL=$NOTIFICATIONS_DATABASE_URL yarn db:restore backup_2026-06-24_12-00-00.dump
+DATABASE_URL=postgresql://... yarn prisma:restore backup_2026-06-24_12-00-00.dump
 ```
 
 ### Environment variables
@@ -51,12 +52,8 @@ CONFIG_APP_URL=https://app.frankencoin.com
 CONFIG_INDEXER_URL=https://ponder2026.frankencoin.com
 # CONFIG_BACKUP_INDEXER_URL=https://<second indexer>
 
-# Databases, both optional. The tables are created at the start.
-# Prices and their history. Can be emptied at any time, the API fills it again. Without it they are held in memory only.
-CACHE_DATABASE_URL=postgresql://user:password@localhost:5432/cache
-# Telegram subscriptions, needs backups. Without it the Telegram bot is off.
-NOTIFICATIONS_DATABASE_URL=postgresql://user:password@localhost:5432/notifications
-# true: use none of them
+# Database configuration (optional - set DISABLE_DATABASE=true to skip)
+DATABASE_URL=postgresql://user:password@localhost:5432/frankencoin
 DISABLE_DATABASE=false
 
 ALCHEMY_RPC_KEY=...

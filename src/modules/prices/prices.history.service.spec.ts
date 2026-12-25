@@ -19,7 +19,7 @@ async function setup(getPrices: (token: string, days: number[]) => Promise<Recor
 	]);
 	const ratios = new Map<bigint, any>();
 	const prisma = {
-		ready: async () => true,
+		isEnabled: () => true,
 		safeExecute: (run: () => Promise<unknown>) => run(),
 		priceHistory: {
 			findMany: async () => [...rows.values()],

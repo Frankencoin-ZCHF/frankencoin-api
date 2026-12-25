@@ -4,7 +4,7 @@ set -e
 DATABASE_URL="${DATABASE_URL:-$1}"
 
 if [ -z "$DATABASE_URL" ]; then
-  echo "Usage: DATABASE_URL=postgresql://... yarn db:backup"
+  echo "Usage: DATABASE_URL=postgresql://... yarn prisma:backup"
   exit 1
 fi
 

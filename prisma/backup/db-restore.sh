@@ -10,8 +10,8 @@ else
 fi
 
 if [ -z "$TARGET_DB" ] || [ -z "$DUMP_FILE" ]; then
-  echo "Usage: DATABASE_URL=postgresql://... yarn db:restore <dump-file>"
-  echo "   or: yarn db:restore postgresql://... <dump-file>"
+  echo "Usage: DATABASE_URL=postgresql://... yarn prisma:restore <dump-file>"
+  echo "   or: yarn prisma:restore postgresql://... <dump-file>"
   exit 1
 fi
 

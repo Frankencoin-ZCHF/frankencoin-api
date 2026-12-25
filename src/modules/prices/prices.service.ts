@@ -20,7 +20,7 @@ import { COINGECKO_CLIENT, CONFIG } from 'app.config';
 import { Address, parseUnits } from 'viem';
 import { EcosystemFpsService } from 'modules/ecosystem/ecosystem.fps.service';
 import { ADDRESS, ChainMain, SupportedChain } from '@frankencoin/zchf';
-import { CacheDatabase } from 'core/database/cache.database';
+import { PrismaService } from 'core/database/prisma.service';
 import { IndexerStore } from 'core/indexer/indexer.store';
 import { mainnet } from 'viem/chains';
 import { getEndOfYearPrice } from './yearly.service';
@@ -55,7 +55,7 @@ export class PricesService implements OnModuleInit {
 	}
 
 	constructor(
-		private readonly prisma: CacheDatabase,
+		private readonly prisma: PrismaService,
 		private readonly positionsService: PositionsService,
 		private readonly fps: EcosystemFpsService,
 		private readonly store: IndexerStore
