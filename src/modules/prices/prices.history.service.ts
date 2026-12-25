@@ -1,10 +1,16 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ContractBlacklist } from './prices.mgm';
+import { HistoricalPriceSource } from './prices.historical.source';
+import { collateralRatios, collateralsByDay, DailyPrices, DAY_MS, daysBetween, lastKnown, sortedByDay } from './prices.history.math';
 import { PricesService } from './prices.service';
 import { ERC20Info, PriceHistoryRatio, PriceQueryObjectArray } from './prices.types';
 import { PriceHistoryQueryObjectArray } from '../../../exports';
 import { PrismaService } from 'core/database/prisma.service';
+import { IndexerStore } from 'core/indexer/indexer.store';
+import { ReplicatedTable } from 'core/indexer/indexer.datasets';
+import { ADDRESS, ChainId } from '@frankencoin/zchf';
 import { Address } from 'viem';
+import { mainnet } from 'viem/chains';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PositionsService } from 'modules/positions/positions.service';
 import { AmplifierService } from 'modules/amplifier/amplifier.service';
@@ -13,11 +19,36 @@ import { formatFloat, normalizeAddress, timestampStartOfDay } from 'utils/format
 import { EcosystemFpsService } from 'modules/ecosystem/ecosystem.fps.service';
 import { EcosystemStablecoinBridgeService } from 'modules/ecosystem/ecosystem.stablecoin-bridge.service';
 
+/** The first day with prices */
+const HISTORY_START = Date.UTC(2025, 8, 29);
+/** A missing price is replaced with the last known one for this many days */
+const CARRY_FORWARD_DAYS = 7;
+
+/** What the past ratios are computed from */
+const RATIO_TABLES: ReplicatedTable[] = [
+	'positions',
+	'mintingUpdates',
+	'tokens',
+	'tokenSupplyDailys',
+	'ecosystemDailys',
+	'stablecoinBridgeHistorys',
+	'amplifierStatuss',
+	'amplifierPositions',
+	'amplifierActivitys',
+];
+
+/**
+ * Daily prices and collateral ratios. The database is a cache: days it does not have are filled from the historical
+ * price sources, and the ratios of all past days are computed from these prices and the indexer.
+ */
 @Injectable()
 export class PricesHistoryService implements OnModuleInit {
 	private readonly logger = new Logger(this.constructor.name);
 	private restored: Promise<unknown> = Promise.resolve();
 	private fetchedHistory: PriceHistoryQueryObjectArray = {};
+	/** the day of the last complete rebuild, 0: not done yet or a source failed */
+	private rebuiltOn = 0;
+	private rebuilding = false;
 	private fetchedHistoryRatio: PriceHistoryRatio = {
 		timestamp: 0,
 		collateralRatioByFreeFloat: {},
@@ -31,7 +62,9 @@ export class PricesHistoryService implements OnModuleInit {
 		private readonly amplifier: AmplifierService,
 		private readonly frankencoin: EcosystemFrankencoinService,
 		private readonly equity: EcosystemFpsService,
-		private readonly stablecoinBridge: EcosystemStablecoinBridgeService
+		private readonly stablecoinBridge: EcosystemStablecoinBridgeService,
+		private readonly store: IndexerStore,
+		private readonly source: HistoricalPriceSource
 	) {
 		this.restored = Promise.all([this.readBackupHistoryQuery(), this.readBackupHistoryRatio()]);
 	}
@@ -47,7 +80,7 @@ export class PricesHistoryService implements OnModuleInit {
 	 */
 	private catchUp() {
 		const timer = setInterval(async () => {
-			if (Object.keys(this.prices.getPricesMapping()).length === 0) return;
+			if (Object.keys(this.prices.getPricesMapping()).length === 0 || !this.store.isLoaded(...RATIO_TABLES)) return;
 			clearInterval(timer);
 			await this.restored;
 			await this.updateHistory().catch((error) => this.logger.warn(`History catch-up failed: ${error?.message ?? error}`));
@@ -232,6 +265,175 @@ export class PricesHistoryService implements OnModuleInit {
 			// an input is not loaded yet: a partial ratio must not be stored
 			this.logger.warn(`Skipping ratio history: ${error?.message ?? error}`);
 		}
+		await this.rebuildPastDays(timestamp);
+	}
+
+	/** Once a day, and every hour as long as a source fails */
+	private async rebuildPastDays(today: number) {
+		if (this.rebuilding || this.rebuiltOn === today || !this.store.isLoaded(...RATIO_TABLES)) return;
+		this.rebuilding = true;
+		try {
+			const complete = await this.fillMissingPrices(today);
+			await this.rebuildRatios(today);
+			if (complete) this.rebuiltOn = today;
+		} catch (error) {
+			this.logger.warn(`Rebuilding the price history failed, next try in an hour: ${error?.message ?? error}`);
+		} finally {
+			this.rebuilding = false;
+		}
+	}
+
+	/** Prices that are stored are never replaced. False if a source failed. */
+	private async fillMissingPrices(today: number): Promise<boolean> {
+		const missing = this.missingPrices(today);
+		if (missing.size === 0) return true;
+
+		const added = new Map<number, Record<string, number>>();
+		let complete = true;
+		let carried = 0;
+		let unknown = 0;
+
+		for (const [token, days] of missing) {
+			let prices: Record<number, number> = {};
+			try {
+				prices = await this.source.getPrices(token, days);
+			} catch (error) {
+				// try again later instead of replacing the prices with older ones
+				this.logger.warn(`No historical prices for ${token}: ${error?.message ?? error}`);
+				complete = false;
+				continue;
+			}
+
+			const known = { ...this.fetchedHistory[token as Address]?.history, ...prices };
+			for (const day of days) {
+				const price = known[day] ?? lastKnown(known, day, CARRY_FORWARD_DAYS);
+				if (price === undefined) {
+					unknown++;
+					continue;
+				}
+				if (known[day] === undefined) carried++;
+				added.set(day, { ...added.get(day), [token]: price });
+			}
+		}
+
+		for (const [day, prices] of added) {
+			for (const [token, price] of Object.entries(prices)) this.addPastPrice(token as Address, day, price);
+			await this.storePastPrices(day, prices);
+		}
+		for (const token of missing.keys()) {
+			const entry = this.fetchedHistory[token as Address];
+			if (entry) this.fetchedHistory[token as Address] = { ...entry, history: sortedByDay(entry.history) };
+		}
+		this.logger.log(`Price history: filled ${added.size} days, ${carried} prices carried forward, ${unknown} not available`);
+		return complete;
+	}
+
+	/** Days without a price by token: of what backed ZCHF on that day, and of tracked tokens since they are in use */
+	private missingPrices(today: number): Map<string, number[]> {
+		const updates = this.store.rows('mintingUpdates');
+		const days = daysBetween(HISTORY_START, today);
+		const collaterals = collateralsByDay(updates, days);
+		const tracked = Object.keys(this.prices.getPricesMapping());
+
+		// a collateral is tracked from its first position on, all other tokens from the start
+		const firstUsed: Record<string, number> = {};
+		for (const p of this.store.rows('positions')) {
+			firstUsed[p.collateral] = Math.min(firstUsed[p.collateral] ?? Infinity, Number(p.created) * 1000);
+		}
+
+		const missing = new Map<string, number[]>();
+		for (const day of days) {
+			const needed = new Set([...collaterals.get(day), ...tracked.filter((token) => (firstUsed[token] ?? 0) < day + DAY_MS)]);
+			for (const token of needed) {
+				if (ContractBlacklist.includes(token as Address)) continue;
+				if (this.fetchedHistory[token as Address]?.history[day] !== undefined) continue;
+				missing.set(token, [...(missing.get(token) ?? []), day]);
+			}
+		}
+		return missing;
+	}
+
+	private addPastPrice(address: Address, day: number, price: number) {
+		const entry = this.fetchedHistory[address];
+		if (entry) {
+			this.fetchedHistory[address] = { ...entry, history: { ...entry.history, [day]: price } };
+			return;
+		}
+		const token = this.store.rows('tokens').find((t) => t.chainId === mainnet.id && t.address === address);
+		this.fetchedHistory[address] = {
+			chainId: mainnet.id as ChainId,
+			address,
+			name: token?.name ?? '',
+			symbol: token?.symbol ?? '',
+			decimals: token?.decimals ?? 18,
+			timestamp: day,
+			price: { chf: price },
+			history: { [day]: price },
+		};
+	}
+
+	private async storePastPrices(day: number, added: Record<string, number>) {
+		await this.prisma.safeExecute(async () => {
+			const where = { timestamp: BigInt(day) };
+			const stored = await this.prisma.priceHistory.findUnique({ where });
+			const prices = { ...added, ...(stored?.prices as Record<string, number>) };
+			await this.prisma.priceHistory.upsert({ where, create: { ...where, prices }, update: { prices } });
+		});
+	}
+
+	/** Ratios of all past days. A day that can not be computed keeps the ratio it has. */
+	private async rebuildRatios(today: number) {
+		const days = daysBetween(HISTORY_START, today);
+		const usd = await this.source.getZchfUsd(days);
+		const usdPrices: Record<number, number> = {};
+		for (const day of days) usdPrices[day] = lastKnown(usd, day, CARRY_FORWARD_DAYS);
+		const backing = await this.amplifier.getHistoricalBacking(days, usdPrices);
+
+		const prices: DailyPrices = {};
+		for (const [address, entry] of Object.entries(this.fetchedHistory)) prices[address] = entry.history;
+
+		const ratios = collateralRatios({
+			days,
+			mintingUpdates: this.store.rows('mintingUpdates'),
+			bridgeHistory: this.store.rows('stablecoinBridgeHistorys'),
+			supply: this.store.rows('tokenSupplyDailys').filter((r) => r.token === zchfOf(r.chainId)),
+			equity: this.store.rows('ecosystemDailys').filter((r) => r.chainId === mainnet.id),
+			decimals: new Map(
+				this.store
+					.rows('tokens')
+					.filter((t) => t.chainId === mainnet.id)
+					.map((t) => [t.address, t.decimals])
+			),
+			prices,
+			amplifierBacking: (day) => backing.get(day),
+		});
+
+		const { collateralRatioBySupply, collateralRatioByFreeFloat } = this.fetchedHistoryRatio;
+		const same = (a: number | undefined, b: number) => a !== undefined && Math.abs(a - b) < 1e-9;
+		const changed = ratios.filter(
+			(r) => !same(collateralRatioBySupply[r.day], r.bySupply) || !same(collateralRatioByFreeFloat[r.day], r.byFreeFloat)
+		);
+		if (changed.length === 0) return;
+
+		this.fetchedHistoryRatio = {
+			timestamp: Math.max(this.fetchedHistoryRatio.timestamp, changed[changed.length - 1].day),
+			collateralRatioBySupply: sortedByDay({
+				...collateralRatioBySupply,
+				...Object.fromEntries(changed.map((r) => [r.day, r.bySupply])),
+			}),
+			collateralRatioByFreeFloat: sortedByDay({
+				...collateralRatioByFreeFloat,
+				...Object.fromEntries(changed.map((r) => [r.day, r.byFreeFloat])),
+			}),
+		};
+		for (const { day, bySupply, byFreeFloat } of changed) {
+			await this.writeBackupHistoryRatio({
+				timestamp: String(day),
+				collateralRatioByFreeFloat: byFreeFloat,
+				collateralRatioBySupply: bySupply,
+			});
+		}
+		this.logger.log(`Ratio history: ${changed.length} of ${days.length} days updated`);
 	}
 
 	async updateHistoryPrices({ timestamp }: { timestamp: number }) {
@@ -365,4 +567,10 @@ export class PricesHistoryService implements OnModuleInit {
 			collateralRatioBySupply: ratioBySupply,
 		});
 	}
+}
+
+function zchfOf(chainId: number): string | undefined {
+	const addresses = ADDRESS[chainId as ChainId] as { frankencoin?: string; ccipBridgedFrankencoin?: string } | undefined;
+	const address = chainId === mainnet.id ? addresses?.frankencoin : addresses?.ccipBridgedFrankencoin;
+	return address ? normalizeAddress(address) : undefined;
 }

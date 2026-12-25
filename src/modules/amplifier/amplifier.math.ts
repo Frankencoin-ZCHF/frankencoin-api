@@ -43,3 +43,9 @@ export function usdPerZchf(sqrtP: number, zchfIsToken0: boolean, usdDecimals: nu
 	const rawPrice = sqrtP * sqrtP; // token1 per token0, base units
 	return (zchfIsToken0 ? rawPrice : 1 / rawPrice) * 10 ** (zchfDecimals - usdDecimals);
 }
+
+// Inverse of usdPerZchf: the square root price of a pool in which one ZCHF costs `usd`.
+export function sqrtPriceFromUsd(usd: number, zchfIsToken0: boolean, usdDecimals: number, zchfDecimals: number = 18): number {
+	const rawPrice = usd / 10 ** (zchfDecimals - usdDecimals);
+	return Math.sqrt(zchfIsToken0 ? rawPrice : 1 / rawPrice);
+}

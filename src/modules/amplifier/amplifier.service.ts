@@ -7,7 +7,7 @@ import { AmplifierPositionRow, AmplifierStatusRow } from 'core/indexer/indexer.t
 import { compareNewestFirst, LogKey, pageNewestFirst } from 'modules/transfer/transfer.cursor';
 import { formatFloat, normalizeAddress } from 'utils/format';
 import { TtlCache } from 'utils/ttl-cache';
-import { positionAmounts, sqrtPriceFromX96, usdPerZchf } from './amplifier.math';
+import { positionAmounts, sqrtPriceFromUsd, sqrtPriceFromX96, usdPerZchf } from './amplifier.math';
 import { AmplifierFilter, AmplifierPositionQuery, AmplifierQuery, ApiAmplifierActivity } from './amplifier.types';
 
 // Expired test amplifier on mainnet. It is not indexed, but never surface it even if an indexer carries it.
@@ -100,6 +100,51 @@ export class AmplifierService {
 				(chainId === undefined || a.chainId === chainId) &&
 				(position === undefined || a.position === position),
 		});
+	}
+
+	/**
+	 * Value in ZCHF of all positions at the end of each day, from the indexed liquidity and the price of ZCHF in USD.
+	 * undefined for a day without a price. `days`: start of day in milliseconds, ascending.
+	 */
+	async getHistoricalBacking(days: readonly number[], usdPrices: Record<number, number>): Promise<Map<number, number | undefined>> {
+		const statuses = this.statuses();
+		const decimals = new Map(await Promise.all(statuses.map(async (s) => [s.address, (await this.usdToken(s)).decimals] as const)));
+		const positions = new Map(this.store.rows('amplifierPositions').map((p) => [`${p.chainId}:${p.position}`, p]));
+		const activity = [...this.store.rows('amplifierActivitys')].sort(
+			(a, b) => Number(a.created) - Number(b.created) || Number(a.count) - Number(b.count)
+		);
+
+		const liquidity = new Map<string, bigint>();
+		const result = new Map<number, number | undefined>();
+		let next = 0;
+
+		for (const day of days) {
+			for (; next < activity.length && Number(activity[next].created) * 1000 < day + 86_400_000; next++) {
+				const { chainId, position, kind, liquidity: change } = activity[next];
+				const key = `${chainId}:${position}`;
+				liquidity.set(key, (liquidity.get(key) ?? 0n) + (kind === 'Mint' ? BigInt(change) : -BigInt(change)));
+			}
+
+			let value: number | undefined = 0;
+			for (const [key, amount] of liquidity) {
+				const p = positions.get(key);
+				const s = p && statuses.find((s) => s.chainId === p.chainId && s.address === p.amplifier);
+				if (!s || amount <= 0n) continue;
+
+				const usd = usdPrices[day];
+				if (!usd) {
+					value = undefined;
+					break;
+				}
+				const usdDecimals = decimals.get(s.address);
+				const sqrtPrice = sqrtPriceFromUsd(usd, s.zchfIsToken0, usdDecimals);
+				const { amount0, amount1 } = positionAmounts(amount, p.tickLow, p.tickHigh, sqrtPrice);
+				const [zchfBase, usdBase] = s.zchfIsToken0 ? [amount0, amount1] : [amount1, amount0];
+				value += zchfBase / 10 ** 18 + usdBase / 10 ** usdDecimals / usd;
+			}
+			result.set(day, value);
+		}
+		return result;
 	}
 
 	private statuses(): AmplifierStatusRow[] {

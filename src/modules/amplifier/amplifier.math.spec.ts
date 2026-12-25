@@ -1,4 +1,4 @@
-import { positionAmounts, sqrtPriceFromX96, usdPerZchf } from './amplifier.math';
+import { positionAmounts, sqrtPriceFromUsd, sqrtPriceFromX96, usdPerZchf } from './amplifier.math';
 
 // Live Optimism snapshot (ZCHF/USDC pool 0xC8A2...8F4b, ZCHF = token1), 2026-09-04
 const OP_SQRT_PRICE_X96 = 0xdb910428749ef2d1722861e24aa5bn;
@@ -16,6 +16,12 @@ describe('amplifier math', () => {
 		const mainnet = usdPerZchf(sqrtPriceFromX96(MAINNET_SQRT_PRICE_X96), true, 6);
 		expect(mainnet).toBeGreaterThan(1.2);
 		expect(mainnet).toBeLessThan(1.3);
+	});
+
+	it('converts a USD price back to the pool price', () => {
+		for (const zchfIsToken0 of [true, false]) {
+			expect(usdPerZchf(sqrtPriceFromUsd(1.25, zchfIsToken0, 6), zchfIsToken0, 6)).toBeCloseTo(1.25, 10);
+		}
 	});
 
 	it('values an in-range position with both legs and a plausible collateral ratio', () => {
