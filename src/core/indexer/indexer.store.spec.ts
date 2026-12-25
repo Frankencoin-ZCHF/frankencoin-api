@@ -14,11 +14,9 @@ function setup() {
 		url: 'http://indexer',
 		isBackup: false,
 		versions: { positions: 1, minters: 1 } as Record<string, number>,
-		selectSource: jest.fn().mockResolvedValue(false),
-		isReady: jest.fn().mockResolvedValue(true),
+		selectSource: jest.fn().mockResolvedValue({ ready: true, switched: false }),
 		state: jest.fn(async () => state(client.versions) as any),
 		all: jest.fn(async (table: string, _args?: any) => [...(tables[table] ?? [])]),
-		watch: jest.fn(),
 	};
 	const store = new IndexerStore(client as any);
 	const loaded = () => client.all.mock.calls.map(([table]) => table);
@@ -75,6 +73,17 @@ describe('IndexerStore', () => {
 		client.versions.minters = 1; // new deployment
 		await store.sync();
 		expect(store.rows('frankencoinProfitLosss')).toEqual([{ chainId: 1, count: '501' }]);
+	});
+
+	it('waits for a change only when asked to, and not while no indexer is ready', async () => {
+		const { client, store } = setup();
+		expect(await store.sync(30)).toBe(true);
+		expect(client.state).toHaveBeenLastCalledWith(30, expect.any(AbortSignal));
+
+		client.selectSource.mockResolvedValue({ ready: false, switched: false });
+		client.state.mockClear();
+		expect(await store.sync(30)).toBe(false);
+		expect(client.state).not.toHaveBeenCalled();
 	});
 
 	it('keeps the last rows if a load fails and tries again', async () => {

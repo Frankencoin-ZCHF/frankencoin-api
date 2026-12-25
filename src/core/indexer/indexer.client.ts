@@ -5,9 +5,6 @@ import { INDEXER_COLUMNS, IndexerTable, IndexerTables, SyncStateRow } from './in
 const PAGE_SIZE = 1000; // Ponder's maximum
 const MAX_PAGES = 1000;
 const TIMEOUT_MS = 20_000;
-// the live query sends no heartbeat, a dead connection would go unnoticed without a periodic reconnect
-const LIVE_RECONNECT_MS = 10 * 60_000;
-const LIVE_RETRY_MS = 15_000;
 
 export type QueryArgs = {
 	where?: Record<string, unknown>;
@@ -17,7 +14,7 @@ export type QueryArgs = {
 
 export type Page<T extends IndexerTable> = { items: IndexerTables[T][]; endCursor: string | null; hasNextPage: boolean };
 
-/** All access to the indexer: GraphQL, the change state and the live change signal. */
+/** All access to the indexer: GraphQL and the change state. */
 @Injectable()
 export class IndexerClient {
 	private readonly logger = new Logger(IndexerClient.name);
@@ -33,20 +30,23 @@ export class IndexerClient {
 		return this.current > 0;
 	}
 
-	/** Uses the first source that has finished its backfill. True if the source changed. */
-	async selectSource(): Promise<boolean> {
+	/**
+	 * Uses the first source that has finished its backfill. `ready`: such a source was found,
+	 * otherwise the current one is kept. `switched`: the source changed.
+	 */
+	async selectSource(): Promise<{ ready: boolean; switched: boolean }> {
 		for (const [index, url] of this.sources.entries()) {
 			if (!(await this.isReady(url))) continue;
-			if (index === this.current) return false;
+			if (index === this.current) return { ready: true, switched: false };
 
 			this.logger.warn(`Switching indexer to ${url}`);
 			this.current = index;
-			return true;
+			return { ready: true, switched: true };
 		}
-		return false;
+		return { ready: false, switched: false };
 	}
 
-	async isReady(url = this.url): Promise<boolean> {
+	private async isReady(url: string): Promise<boolean> {
 		try {
 			const response = await fetch(`${url}/ready`, { signal: AbortSignal.timeout(5_000) });
 			return response.ok;
@@ -55,13 +55,19 @@ export class IndexerClient {
 		}
 	}
 
-	/** Change markers per chain and domain. Cheap to poll, unchanged state is answered with 304. */
-	async state(): Promise<SyncStateRow[]> {
+	/**
+	 * Change markers per chain and domain, unchanged state is answered with 304. With `waitSeconds` the indexer
+	 * holds the request until the state differs from the last response, or until the time is up (long polling).
+	 * An indexer without long polling answers at once.
+	 */
+	async state(waitSeconds = 0, signal?: AbortSignal): Promise<SyncStateRow[]> {
 		const url = this.url;
-		const cached = this.stateCache?.url === url ? this.stateCache : undefined;
-		const response = await fetch(`${url}/state`, {
+		const cached = this.stateCache?.url === url && this.stateCache.etag ? this.stateCache : undefined;
+		const query = cached && waitSeconds > 0 ? `?since=${encodeURIComponent(cached.etag)}&wait=${waitSeconds}` : '';
+		const timeout = AbortSignal.timeout(TIMEOUT_MS + (query ? waitSeconds * 1000 : 0));
+		const response = await fetch(`${url}/state${query}`, {
 			headers: cached ? { 'if-none-match': cached.etag } : {},
-			signal: AbortSignal.timeout(TIMEOUT_MS),
+			signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
 		});
 
 		if (response.status === 304 && cached) return cached.rows;
@@ -110,40 +116,6 @@ export class IndexerClient {
 		}
 
 		throw new Error(`query ${table} exceeded ${MAX_PAGES} pages`);
-	}
-
-	/**
-	 * Calls `onChange` whenever the indexer reports a change. Only a hint to check `state()` early:
-	 * it is not delivered during a backfill and may be lost, so the state has to be polled as well.
-	 * Returns a function that closes the subscription.
-	 */
-	watch(onChange: () => void): () => void {
-		const controller = new AbortController();
-		const sql = encodeURIComponent(
-			JSON.stringify({ json: { sql: 'select "chain_id", "domain", "version" from "SyncState"', params: [] } })
-		);
-
-		const listen = async () => {
-			while (!controller.signal.aborted) {
-				const reconnect = AbortSignal.timeout(LIVE_RECONNECT_MS);
-				try {
-					const response = await fetch(`${this.url}/sql/live?sql=${sql}`, {
-						signal: AbortSignal.any([controller.signal, reconnect]),
-					});
-					if (!response.ok || !response.body) throw new Error(`answered ${response.status}`);
-
-					for await (const _chunk of response.body as unknown as AsyncIterable<Uint8Array>) onChange();
-				} catch (error) {
-					if (controller.signal.aborted) return;
-					if (reconnect.aborted) continue;
-					this.logger.debug(`Live query unavailable: ${error?.message ?? error}`);
-				}
-				await new Promise((resolve) => setTimeout(resolve, LIVE_RETRY_MS).unref());
-			}
-		};
-
-		void listen();
-		return () => controller.abort();
 	}
 }
 

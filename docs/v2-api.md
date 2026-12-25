@@ -7,7 +7,7 @@ structures may change freely.
 ## Data flow
 
 ```
-indexer ──/state poll + /sql/live hint──> IndexerStore ──derive()──> services ──> controllers
+indexer ──/state long poll (≤ 30 s, 304 if unchanged)──> IndexerStore ──derive()──> services ──> controllers
    └────────── GraphQL, on demand (histories) ──> IndexerClient + TtlCache ────────┘
 ```
 

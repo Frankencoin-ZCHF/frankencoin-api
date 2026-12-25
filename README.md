@@ -49,8 +49,8 @@ DATABASE_URL=postgresql://... yarn prisma:restore backup_2026-06-24_12-00-00.dum
 PORT=3030
 
 CONFIG_APP_URL=https://app.frankencoin.com
-CONFIG_INDEXER_URL=https://ponder.frankencoin.com
-CONFIG_BACKUP_INDEXER_URL=https://ponder.frankencoin.com
+CONFIG_INDEXER_URL=https://ponder2026.frankencoin.com
+# CONFIG_BACKUP_INDEXER_URL=https://<second indexer>
 
 # Database configuration (optional - set DISABLE_DATABASE=true to skip)
 DATABASE_URL=postgresql://user:password@localhost:5432/frankencoin

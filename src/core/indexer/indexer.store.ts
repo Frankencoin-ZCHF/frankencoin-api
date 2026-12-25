@@ -3,8 +3,15 @@ import { IndexerClient } from './indexer.client';
 import { DATASETS, ReplicatedTable } from './indexer.datasets';
 import { IndexerTables, SyncStateRow } from './indexer.types';
 
-const POLL_MS = 10_000;
-const DEBOUNCE_MS = 500;
+/** How long the indexer may hold a `/state` request until it reports a change, in seconds */
+const LONG_POLL_SECONDS = 30;
+/**
+ * Least time between the start of two `/state` requests. Limits the rate when the indexer answers at once:
+ * an indexer without long polling, or a state that changes all the time.
+ */
+const MIN_INTERVAL_MS = 1_000;
+/** A backfilling or unreachable indexer is checked less often */
+const IDLE_INTERVAL_MS = 5_000;
 
 type Snapshot = {
 	rows: any[];
@@ -32,27 +39,28 @@ export class IndexerStore implements OnModuleInit, OnModuleDestroy {
 	private versions = new Map<string, bigint>();
 	private stateRows: SyncStateRow[] = [];
 	private checkedAt = 0;
-	private running: Promise<void> | undefined;
+	private running: Promise<boolean> | undefined;
 	private again = false;
-	private timers: NodeJS.Timeout[] = [];
-	private debounce: NodeJS.Timeout | undefined;
-	private unwatch: (() => void) | undefined;
+	private readonly stopped = new AbortController();
 
 	constructor(private readonly client: IndexerClient) {}
 
 	onModuleInit() {
-		this.timers.push(setInterval(() => void this.sync(), POLL_MS));
-		this.unwatch = this.client.watch(() => {
-			clearTimeout(this.debounce);
-			this.debounce = setTimeout(() => void this.sync(), DEBOUNCE_MS);
-		});
-		void this.sync();
+		void this.run();
 	}
 
 	onModuleDestroy() {
-		this.timers.forEach(clearInterval);
-		clearTimeout(this.debounce);
-		this.unwatch?.();
+		this.stopped.abort();
+	}
+
+	/** Long polls the indexer state until the module is destroyed. */
+	private async run() {
+		const signal = this.stopped.signal;
+		while (!signal.aborted) {
+			const started = Date.now();
+			const ready = await this.sync(LONG_POLL_SECONDS);
+			await sleep(started + (ready ? MIN_INTERVAL_MS : IDLE_INTERVAL_MS) - Date.now(), signal);
+		}
 	}
 
 	/** Snapshot of a table, do not modify. Answers 503 until the first load is complete. */
@@ -104,29 +112,37 @@ export class IndexerStore implements OnModuleInit, OnModuleDestroy {
 		};
 	}
 
-	/** Checks the indexer state and loads what changed. Never runs twice at once. */
-	sync(): Promise<void> {
+	/**
+	 * Checks the indexer state and loads what changed. With `waitSeconds` it waits that long for a change first.
+	 * Never runs twice at once. False if no indexer was ready or the check failed.
+	 */
+	sync(waitSeconds = 0): Promise<boolean> {
 		if (this.running) {
 			this.again = true;
 			return this.running;
 		}
 
 		this.running = (async () => {
+			let ready: boolean;
 			do {
 				this.again = false;
-				await this.check().catch((error) => this.logger.warn(`Indexer check failed: ${error?.message ?? error}`));
+				ready = await this.check(waitSeconds).catch((error) => {
+					if (!this.stopped.signal.aborted) this.logger.warn(`Indexer check failed: ${error?.message ?? error}`);
+					return false;
+				});
 			} while (this.again);
+			return ready;
 		})().finally(() => (this.running = undefined));
 
 		return this.running;
 	}
 
-	private async check() {
-		const switched = await this.client.selectSource();
+	private async check(waitSeconds: number): Promise<boolean> {
+		const { ready, switched } = await this.client.selectSource();
 		// a backfilling indexer holds only part of the history
-		if (!(await this.client.isReady())) return;
+		if (!ready) return false;
 
-		const state = await this.client.state();
+		const state = await this.client.state(waitSeconds, this.stopped.signal);
 		const versions = new Map(state.map((r) => [`${r.chainId}:${r.domain}`, BigInt(r.version)]));
 		// a new deployment or a reorg: rows may have disappeared, so nothing can be appended to
 		const rewound = [...this.versions].some(([key, version]) => (versions.get(key) ?? 0n) < version);
@@ -147,7 +163,7 @@ export class IndexerStore implements OnModuleInit, OnModuleDestroy {
 			})
 		);
 
-		if (changed.size === 0) return;
+		if (changed.size === 0) return true;
 		for (const listener of this.listeners) {
 			try {
 				await listener(changed);
@@ -155,6 +171,7 @@ export class IndexerStore implements OnModuleInit, OnModuleDestroy {
 				this.logger.error(`Change listener failed: ${error?.message ?? error}`);
 			}
 		}
+		return true;
 	}
 
 	private reset(reason: string) {
@@ -231,4 +248,18 @@ function merge<R>(held: R[], fetched: R[], key: (row: R) => string): R[] {
 	const rows = new Map(held.map((row) => [key(row), row]));
 	for (const row of fetched) rows.set(key(row), row);
 	return [...rows.values()];
+}
+
+/** Resolves after `ms`, or at once when `signal` aborts. */
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+	if (ms <= 0 || signal.aborted) return Promise.resolve();
+	return new Promise((resolve) => {
+		const done = () => {
+			clearTimeout(timer);
+			signal.removeEventListener('abort', done);
+			resolve();
+		};
+		const timer = setTimeout(done, ms);
+		signal.addEventListener('abort', done);
+	});
 }
