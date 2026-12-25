@@ -1,5 +1,6 @@
 export * from '../src/modules/amplifier/amplifier.types';
 export * from '../src/modules/analytics/analytics.types';
+export * from '../src/modules/bridge/bridge.types';
 export * from '../src/modules/challenges/challenges.types';
 export * from '../src/modules/ecosystem/ecosystem.minter.types';
 export * from '../src/modules/ecosystem/ecosystem.frankencoin.types';
@@ -9,6 +10,7 @@ export * from '../src/modules/ecosystem/ecosystem.stablecoin-bridge.types';
 export * from '../src/modules/savings/savings.leadrate.types';
 export * from '../src/modules/savings/savings.core.types';
 export * from '../src/modules/savings/savings.referrer.types';
+export * from '../src/modules/godeye/godeye.types';
 export * from '../src/modules/positions/positions.types';
 export * from '../src/modules/prices/prices.types';
 export * from '../src/integrations/telegram/telegram.types';
