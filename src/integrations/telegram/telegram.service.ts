@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Cron, CronExpression, Interval } from '@nestjs/schedule';
 import TelegramBot from 'node-telegram-bot-api';
-import { PrismaService } from 'core/database/prisma.service';
+import { NotificationsDatabase } from 'core/database/notifications.database';
 import { IndexerStore } from 'core/indexer/indexer.store';
 import { AnalyticsService } from 'modules/analytics/analytics.service';
 import { BridgeService } from 'modules/bridge/bridge.service';
@@ -37,14 +37,14 @@ const ADDRESS_REGEX = /^0x[0-9a-fA-F]{40}$/;
 export class TelegramService implements OnModuleInit {
 	private readonly startUpTime = Date.now();
 	private readonly logger = new Logger(this.constructor.name);
-	private readonly bot = process.env.TELEGRAM_BOT_TOKEN ? new TelegramBot(process.env.TELEGRAM_BOT_TOKEN, { polling: true }) : null;
+	private readonly bot: TelegramBot | null;
 	private ledger: AlertLedger | undefined;
 	private priceStates = new Map<string, PositionPriceAlertState>();
 	private primingPrices = true;
 	private updating = false;
 
 	constructor(
-		private readonly prisma: PrismaService,
+		private readonly prisma: NotificationsDatabase,
 		private readonly store: IndexerStore,
 		private readonly frankencoin: EcosystemFrankencoinService,
 		private readonly minter: EcosystemMinterService,
@@ -55,11 +55,14 @@ export class TelegramService implements OnModuleInit {
 		private readonly challenge: ChallengesService,
 		private readonly analytics: AnalyticsService,
 		private readonly bridge: BridgeService
-	) {}
+	) {
+		const token = process.env.TELEGRAM_BOT_TOKEN;
+		this.bot = token && this.prisma.isEnabled() ? new TelegramBot(token, { polling: true }) : null;
+	}
 
 	async onModuleInit() {
 		if (!this.bot) {
-			this.logger.warn('TELEGRAM_BOT_TOKEN is not set, Telegram is disabled');
+			this.logger.warn('Telegram is disabled, it needs TELEGRAM_BOT_TOKEN and NOTIFICATIONS_DATABASE_URL');
 			return;
 		}
 

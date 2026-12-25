@@ -55,10 +55,10 @@ indexer ──/state long poll (≤ 30 s, 304 if unchanged)──> IndexerStore 
 - Alerts are identified by what they are about (`bid:1:2:3:1`, `expiring7:<chain>:<position>:<expiration>`, ...) and
   the time they became due. `AlertLedger` (`integrations/telegram/alert.ledger.ts`) sends each one once, within
   24 hours of becoming due, and never what happened before the first run. The ledger and the price alert cooldowns
-  are stored in the table `telegram_state` (`yarn prisma:push`), so restarts, re-indexing and chains that catch
+  are stored in the table `telegram_state` of the notifications database, so restarts, re-indexing and chains that catch
   up late neither repeat nor lose alerts.
 - Alerts are checked after every indexer change and once a minute (expiry, price alerts).
-- Without `TELEGRAM_BOT_TOKEN` the bot is off and the rest of the API runs. A deployment next to the old API needs
+- Without `TELEGRAM_BOT_TOKEN` or `NOTIFICATIONS_DATABASE_URL` the bot is off and the rest of the API runs. A deployment next to the old API needs
   its own bot token.
 
 ## Checks

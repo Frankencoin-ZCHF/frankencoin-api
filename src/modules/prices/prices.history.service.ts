@@ -5,7 +5,7 @@ import { collateralRatios, collateralsByDay, DailyPrices, DAY_MS, daysBetween, l
 import { PricesService } from './prices.service';
 import { ERC20Info, PriceHistoryRatio, PriceQueryObjectArray } from './prices.types';
 import { PriceHistoryQueryObjectArray } from '../../../exports';
-import { PrismaService } from 'core/database/prisma.service';
+import { CacheDatabase } from 'core/database/cache.database';
 import { IndexerStore } from 'core/indexer/indexer.store';
 import { ReplicatedTable } from 'core/indexer/indexer.datasets';
 import { ADDRESS, ChainId } from '@frankencoin/zchf';
@@ -56,7 +56,7 @@ export class PricesHistoryService implements OnModuleInit {
 	};
 
 	constructor(
-		private readonly prisma: PrismaService,
+		private readonly prisma: CacheDatabase,
 		private readonly prices: PricesService,
 		private readonly positions: PositionsService,
 		private readonly amplifier: AmplifierService,
@@ -89,8 +89,8 @@ export class PricesHistoryService implements OnModuleInit {
 	}
 
 	async readBackupHistoryQuery() {
-		if (!this.prisma.isEnabled()) {
-			this.logger.warn('Database disabled, skipping price history restoration');
+		if (!(await this.prisma.ready())) {
+			this.logger.warn('No database, skipping price history restoration');
 			return;
 		}
 
@@ -142,8 +142,8 @@ export class PricesHistoryService implements OnModuleInit {
 	}
 
 	async readBackupHistoryRatio() {
-		if (!this.prisma.isEnabled()) {
-			this.logger.warn('Database disabled, skipping ratio history restoration');
+		if (!(await this.prisma.ready())) {
+			this.logger.warn('No database, skipping ratio history restoration');
 			return;
 		}
 
@@ -183,7 +183,7 @@ export class PricesHistoryService implements OnModuleInit {
 	}
 
 	async writeBackupHistoryQuery({ timestamp, mapping }: { timestamp: string; mapping: PriceHistoryQueryObjectArray }) {
-		if (!this.prisma.isEnabled()) {
+		if (!(await this.prisma.ready())) {
 			return;
 		}
 
@@ -215,7 +215,7 @@ export class PricesHistoryService implements OnModuleInit {
 		collateralRatioByFreeFloat: number;
 		collateralRatioBySupply: number;
 	}) {
-		if (!this.prisma.isEnabled()) {
+		if (!(await this.prisma.ready())) {
 			return;
 		}
 
